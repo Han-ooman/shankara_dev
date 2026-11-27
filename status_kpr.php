@@ -34,18 +34,27 @@ if (isset($_POST['update_status_kpr'])) {
         'sikumbang' => isset($_POST['chk_sikumbang']) ? $doneSikumbang : null,
     ];
 
+    $gagal = '';
     if (!empty($ids)) {
+        // Update tabel basis (bukan view) agar sinkron dengan halaman lain.
         $stmt = sdb_prepare($koneksi, "UPDATE data_transaksi SET
                                     status_bphtb = ?, status_tapera = ?, status_trilogi = ?, status_sikumbang = ?
                                     WHERE id_transaksi = ?");
         if ($stmt) {
             foreach ($ids as $id) {
                 sdb_stmt_bind_param($stmt, 'ssssi', $val['bphtb'], $val['tapera'], $val['trilogi'], $val['sikumbang'], $id);
-                sdb_stmt_execute($stmt);
+                if (!sdb_stmt_execute($stmt)) {
+                    $gagal = sdb_error($koneksi) ?: 'Gagal menyimpan status.';
+                    break;
+                }
             }
             sdb_stmt_close($stmt);
+        } else {
+            $gagal = sdb_error($koneksi) ?: 'Gagal menyiapkan statement.';
         }
-        log_aktivitas($koneksi, 'UBAH', 'Status KPR', 'Update status KPR ' . count($ids) . ' transaksi (#' . implode(',', $ids) . ')', $val);
+        if ($gagal === '') {
+            log_aktivitas($koneksi, 'UBAH', 'Status KPR', 'Update status KPR ' . count($ids) . ' transaksi (#' . implode(',', $ids) . ')', $val);
+        }
     }
 
     $allowedParams = ['k', 'f', 'f_cluster', 'f_status', 'f_skema', 'f_akad_dari', 'f_akad_sampai', 'f_bphtb', 'f_tapera', 'f_trilogi', 'f_sikumb'];
@@ -54,6 +63,8 @@ if (isset($_POST['update_status_kpr'])) {
     foreach ($allowedParams as $key) {
         if (isset($q[$key]) && $q[$key] !== '') { $keep[$key] = $q[$key]; }
     }
+    if ($gagal !== '') { $keep['gagal'] = $gagal; }
+    elseif (!empty($ids)) { $keep['s'] = '1'; }
     $qs = http_build_query($keep);
     header("Location: status_kpr.php" . ($qs !== '' ? '?' . $qs : ''));
     exit();
@@ -79,19 +90,23 @@ $filterSkema     = isset($_GET['f_skema'])     ? sdb_real_escape_string($koneksi
 $filterAkadDari  = isset($_GET['f_akad_dari']) ? sdb_real_escape_string($koneksi, $_GET['f_akad_dari']) : '';
 $filterAkadSampai= isset($_GET['f_akad_sampai']) ? sdb_real_escape_string($koneksi, $_GET['f_akad_sampai']) : '';
 
-$whereBase = "t.status_konsumen != 'BATAL' AND (t.skema_bayar = 'KPR Subsidi' OR r.tipe_rumah = '36') AND t.skema_bayar NOT IN ('Cash Tempo', 'Cash Keras')";
+// Sumber data disamakan dengan halaman lain (pemberkasan/transaksi): seluruh
+// transaksi dari data_transaksi + view_database_utama. Sebelumnya halaman ini
+// membatasi pada KPR Subsidi/tipe 36 saja sehingga jumlah barisnya berbeda
+// (111 vs 145) dan filter skema Cash tidak pernah menampilkan hasil.
+$whereBase = "1=1";
 
 if ($keyword !== '') {
-    $whereBase .= " AND (k.name_lengkap LIKE '%$keyword%' OR r.no_blok LIKE '%$keyword%' OR c.cluster_name LIKE '%$keyword%')";
+    $whereBase .= " AND (v.name_lengkap LIKE '%$keyword%' OR v.no_blok LIKE '%$keyword%' OR v.cluster_name LIKE '%$keyword%')";
 }
 if ($filterCluster) {
-    $whereBase .= " AND c.cluster_name = '$filterCluster'";
+    $whereBase .= " AND v.cluster_name = '$filterCluster'";
 }
 if ($filterStatusK) {
-    $whereBase .= " AND t.status_konsumen = '$filterStatusK'";
+    $whereBase .= " AND COALESCE(t.status_konsumen, '') = '$filterStatusK'";
 }
 if ($filterSkema) {
-    $whereBase .= " AND t.skema_bayar = '$filterSkema'";
+    $whereBase .= " AND COALESCE(t.skema_bayar, '') = '$filterSkema'";
 }
 if ($filterAkadDari) {
     $whereBase .= " AND t.tanggal_akad >= '$filterAkadDari'";
@@ -100,22 +115,35 @@ if ($filterAkadSampai) {
     $whereBase .= " AND t.tanggal_akad <= '$filterAkadSampai'";
 }
 
-// Filter tahap KPR (sudah/belum) - ditambahkan ke whereBase
-if ($filterBphtb === 'belum')   { $whereBase .= " AND (t.status_bphtb = 'Belum Dikerjakan' OR t.status_bphtb IS NULL OR t.status_bphtb = '')"; }
-elseif ($filterBphtb === 'sudah') { $whereBase .= " AND NOT (t.status_bphtb = 'Belum Dikerjakan' OR t.status_bphtb IS NULL OR t.status_bphtb = '')"; }
-if ($filterTapera === 'belum')  { $whereBase .= " AND (t.status_tapera = 'Belum Daftar' OR t.status_tapera IS NULL OR t.status_tapera = '')"; }
-elseif ($filterTapera === 'sudah'){ $whereBase .= " AND NOT (t.status_tapera = 'Belum Daftar' OR t.status_tapera IS NULL OR t.status_tapera = '')"; }
-if ($filterTrilogi === 'belum') { $whereBase .= " AND (t.status_trilogi = 'Belum Diaplikasi' OR t.status_trilogi IS NULL OR t.status_trilogi = '')"; }
-elseif ($filterTrilogi === 'sudah'){ $whereBase .= " AND NOT (t.status_trilogi = 'Belum Diaplikasi' OR t.status_trilogi IS NULL OR t.status_trilogi = '')"; }
-if ($filterSikumb === 'belum')  { $whereBase .= " AND (t.status_sikumbang = 'Belum' OR t.status_sikumbang IS NULL OR t.status_sikumbang = '')"; }
-elseif ($filterSikumb === 'sudah'){ $whereBase .= " AND NOT (t.status_sikumbang = 'Belum' OR t.status_sikumbang IS NULL OR t.status_sikumbang = '')"; }
+// Filter tahap KPR (belum/sudah). Definisi "belum" disatukan: kosong/NULL
+// atau diawali "Belum". Semua nilai lain (termasuk "Lunas" dari modul lain)
+// dianggap sudah, supaya status tidak berbeda antar halaman.
+function kpr_belum_expr($col) {
+    return "(COALESCE($col, '') = '' OR UPPER($col) LIKE 'BELUM%')";
+}
+$statusCols = [
+    'bphtb'     => 't.status_bphtb',
+    'tapera'    => 't.status_tapera',
+    'trilogi'   => 't.status_trilogi',
+    'sikumbang' => 't.status_sikumbang',
+];
+$stageFilters = [
+    'bphtb'     => $filterBphtb,
+    'tapera'    => $filterTapera,
+    'trilogi'   => $filterTrilogi,
+    'sikumbang' => $filterSikumb,
+];
+foreach ($stageFilters as $key => $pilihan) {
+    if ($pilihan === '') continue;
+    $expr = kpr_belum_expr($statusCols[$key]);
+    $whereBase .= ($pilihan === 'belum') ? " AND $expr" : " AND NOT $expr";
+}
 
 // Legacy filter f (BPHTB/Tapera/Trilogi/Sikumbang Belum) - backward compat
 $whereFilt = '';
-if ($filterF === 'bphtb')      { $whereFilt = " AND (status_bphtb = 'Belum Dikerjakan' OR status_bphtb IS NULL OR status_bphtb = '')"; }
-elseif ($filterF === 'tapera') { $whereFilt = " AND (status_tapera = 'Belum Daftar' OR status_tapera IS NULL OR status_tapera = '')"; }
-elseif ($filterF === 'trilogi'){ $whereFilt = " AND (status_trilogi = 'Belum Diaplikasi' OR status_trilogi IS NULL OR status_trilogi = '')"; }
-elseif ($filterF === 'sikumbang'){ $whereFilt = " AND (status_sikumbang = 'Belum' OR status_sikumbang IS NULL OR status_sikumbang = '')"; }
+if (isset($statusCols[$filterF])) {
+    $whereFilt = ' AND ' . kpr_belum_expr('sub.status_' . $filterF);
+}
 
 // Dedup: 1 transaksi terbaru per (konsumen + unit), utamakan yang sudah punya tanggal akad
 $durPart = "ROW_NUMBER() OVER (PARTITION BY t.id_konsumen, t.id_rumah ORDER BY (t.tanggal_akad IS NULL) ASC, t.id_transaksi DESC) AS rn";
@@ -131,15 +159,13 @@ $q_stat = sdb_query($koneksi, "SELECT
     SUM(trilogi0) AS trilogi,
     SUM(sikumbang0) AS sikumbang
 FROM (
-    SELECT CASE WHEN (t.status_bphtb = 'Belum Dikerjakan' OR t.status_bphtb IS NULL OR t.status_bphtb = '') THEN 1 ELSE 0 END AS bphtb0,
-           CASE WHEN (t.status_tapera = 'Belum Daftar' OR t.status_tapera IS NULL OR t.status_tapera = '') THEN 1 ELSE 0 END AS tapera0,
-           CASE WHEN (t.status_trilogi = 'Belum Diaplikasi' OR t.status_trilogi IS NULL OR t.status_trilogi = '') THEN 1 ELSE 0 END AS trilogi0,
-           CASE WHEN (t.status_sikumbang = 'Belum' OR t.status_sikumbang IS NULL OR t.status_sikumbang = '') THEN 1 ELSE 0 END AS sikumbang0,
+    SELECT CASE WHEN " . kpr_belum_expr('t.status_bphtb') . " THEN 1 ELSE 0 END AS bphtb0,
+           CASE WHEN " . kpr_belum_expr('t.status_tapera') . " THEN 1 ELSE 0 END AS tapera0,
+           CASE WHEN " . kpr_belum_expr('t.status_trilogi') . " THEN 1 ELSE 0 END AS trilogi0,
+           CASE WHEN " . kpr_belum_expr('t.status_sikumbang') . " THEN 1 ELSE 0 END AS sikumbang0,
            $durPart
     FROM data_transaksi t
-    JOIN data_konsumen k ON t.id_konsumen = k.id_konsumen
-    JOIN data_rumah r ON t.id_rumah = r.id_rumah
-    JOIN data_cluster c ON r.id_cluster = c.id_cluster
+    LEFT JOIN view_database_utama v ON v.id_transaksi = t.id_transaksi
     WHERE $whereBase
 ) sub
 WHERE sub.rn = 1");
@@ -165,10 +191,10 @@ $q_st = sdb_query($koneksi, "SELECT DISTINCT status_konsumen FROM data_transaksi
 while ($r = sdb_fetch_assoc($q_st)) $statuses[] = $r['status_konsumen'];
 
 function status_nilai_html($v) {
-    if ($v === null || $v === '' || strpos($v, 'Belum') === 0) {
+    if ($v === null || $v === '' || stripos((string)$v, 'Belum') === 0) {
         return '<span class="text-muted small fw-medium">Belum</span>';
     }
-    if (strpos($v, 'Sudah') === 0) {
+    if (stripos((string)$v, 'Sudah') === 0 || stripos((string)$v, 'Lunas') === 0) {
         return '<span class="badge bg-success rounded-pill px-3 py-2">' . htmlspecialchars($v) . '</span>';
     }
     return '<span class="badge bg-secondary rounded-pill px-3 py-2">' . htmlspecialchars($v) . '</span>';
@@ -229,6 +255,18 @@ function status_nilai_html($v) {
                     <p class="text-muted small mb-0">Tracking BPHTB, Tapera Mobile, Trilogi &amp; Sikumbang per konsumen.</p>
                 </div>
             </div>
+
+            <?php if (isset($_GET['s']) || isset($_GET['gagal'])): ?>
+            <div class="alert <?= isset($_GET['gagal']) ? 'alert-danger' : 'alert-success' ?> alert-dismissible fade show rounded-4 small" role="alert">
+                <i class="bi <?= isset($_GET['gagal']) ? 'bi-exclamation-triangle' : 'bi-check-circle' ?> me-1"></i>
+                <?php if (isset($_GET['gagal'])): ?>
+                    Gagal menyimpan status KPR: <?= htmlspecialchars($_GET['gagal']) ?>
+                <?php else: ?>
+                    Status KPR berhasil disimpan dan sudah tersinkron dengan data transaksi.
+                <?php endif; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            </div>
+            <?php endif; ?>
 
             <div class="row g-3 mb-4">
                 <div class="col-6 col-md-2">
@@ -453,12 +491,10 @@ function status_nilai_html($v) {
                             $q = sdb_query($koneksi, "SELECT * FROM (
                                 SELECT t.id_transaksi, t.skema_bayar, t.skema_akad, t.status_konsumen, t.tanggal_akad,
                                        t.status_bphtb, t.status_tapera, t.status_trilogi, t.status_sikumbang,
-                                       k.name_lengkap, k.no_whatsapp, r.no_blok, r.tipe_rumah, c.cluster_name,
+                                       v.name_lengkap, v.no_whatsapp, v.no_blok, v.tipe_rumah, v.cluster_name,
                                        $durPart
                                 FROM data_transaksi t
-                                JOIN data_konsumen k ON t.id_konsumen = k.id_konsumen
-                                JOIN data_rumah r ON t.id_rumah = r.id_rumah
-                                JOIN data_cluster c ON r.id_cluster = c.id_cluster
+                                LEFT JOIN view_database_utama v ON v.id_transaksi = t.id_transaksi
                                 WHERE $whereBase
                             ) sub
                             WHERE sub.rn = 1$whereFilt
@@ -472,16 +508,17 @@ function status_nilai_html($v) {
                                     elseif ($status === 'BATAL')  { $badge = 'bg-danger'; }
                                     elseif ($status === 'PROSES') { $badge = 'bg-warning text-dark'; }
                                     else { $badge = 'bg-secondary'; }
+                                    $statusLabel = ($status === null || $status === '') ? 'Belum diisi' : $status;
                                     $idTx = (int)$r['id_transaksi'];
                             ?>
                             <tr>
                                 <td><input type="checkbox" class="form-check-input row-check" value="<?= $idTx ?>" title="Pilih baris"></td>
                                 <td class="fw-semibold text-muted"><?= $no++ ?></td>
                                 <td>
-                                    <div class="fw-semibold text-dark"><?= htmlspecialchars($r['name_lengkap']) ?></div>
+                                    <div class="fw-semibold text-dark"><?= htmlspecialchars($r['name_lengkap'] ?? '-') ?></div>
                                     <div class="small text-muted"><?= htmlspecialchars($r['no_whatsapp'] ?? '-') ?></div>
                                 </td>
-                                <td><span class="badge bg-dark rounded-pill px-3 py-2"><?= htmlspecialchars($r['cluster_name']) ?> - Blok <?= htmlspecialchars($r['no_blok']) ?> (Tipe <?= htmlspecialchars($r['tipe_rumah']) ?>)</span></td>
+                                <td><span class="badge bg-dark rounded-pill px-3 py-2"><?= htmlspecialchars($r['cluster_name'] ?? '-') ?> - Blok <?= htmlspecialchars($r['no_blok'] ?? '-') ?> (Tipe <?= htmlspecialchars($r['tipe_rumah'] ?? '-') ?>)</span></td>
                                 <td class="small">
                                     <?php if (!empty($r['tanggal_akad'])): ?>
                                         <span class="fw-semibold"><?= date('d/m/Y', strtotime($r['tanggal_akad'])) ?></span>
@@ -489,7 +526,7 @@ function status_nilai_html($v) {
                                         <span class="text-muted small">Belum diisi</span>
                                     <?php endif; ?>
                                 </td>
-                                <td><span class="badge <?= $badge ?> rounded-pill px-3 py-2"><?= htmlspecialchars($status) ?></span></td>
+                                <td><span class="badge <?= $badge ?> rounded-pill px-3 py-2"><?= htmlspecialchars($statusLabel) ?></span></td>
                                 <td>
                                     <button type="button" class="btn btn-sm btn-outline-success rounded-circle edit-btn"
                                         data-id="<?= $idTx ?>"
