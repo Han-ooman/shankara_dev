@@ -114,6 +114,11 @@ role_guard();
             <i class="bi bi-key"></i> Serah Terima (BAST)
         </a>
         <?php endif; ?>
+        <?php if (role_menu_izin($__role, 'penyaluran_bak_air.php')): ?>
+        <a href="penyaluran_bak_air.php" class="nav-link-custom <?= $currentPage === 'penyaluran_bak_air.php' ? 'active' : '' ?>">
+            <i class="bi bi-droplet-half"></i> Penyaluran Bak Air
+        </a>
+        <?php endif; ?>
 
         <!-- KELOMPOK 3: KEUANGAN & MARKETING -->
         <?php if (role_menu_izin($__role, 'pembayaran.php') || role_menu_izin($__role, 'keuangan.php') || role_menu_izin($__role, 'marketing.php') || role_menu_izin($__role, 'pembatalan_unit.php') || role_menu_izin($__role, 'laporan.php')): ?>

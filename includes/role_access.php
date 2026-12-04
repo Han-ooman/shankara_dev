@@ -31,6 +31,7 @@ if (!function_exists('role_peta_halaman')) {
             'pembangunan.php'        => ['Super Admin', 'Pengawas Lapangan'],
             'laporan_pembangunan.php'=> ['Super Admin', 'Pengawas Lapangan'],
             'serah_terima.php'       => ['Super Admin', 'Pengawas Lapangan'],
+            'penyaluran_bak_air.php' => ['Super Admin', 'Pengawas Lapangan', 'Admin Pemberkasan'],
             'pembayaran.php'         => ['Super Admin', 'Kasir Keuangan'],
             'keuangan.php'           => ['Super Admin', 'Kasir Keuangan'],
             'marketing.php'          => ['Super Admin', 'Kasir Keuangan'],
