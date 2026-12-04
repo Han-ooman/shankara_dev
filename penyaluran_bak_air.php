@@ -50,7 +50,6 @@ if (isset($_POST['simpan_penyaluran'])) {
     $status = pba_status_norm($_POST['status_penyaluran'] ?? 'Belum');
     $tgl_jadwal = trim((string)($_POST['tanggal_jadwal'] ?? ''));
     $tgl_selesai = trim((string)($_POST['tanggal_selesai'] ?? ''));
-    $volume = intval($_POST['volume_liter'] ?? 0);
     $ket = trim((string)($_POST['keterangan'] ?? ''));
 
     if ($kode === '') {
@@ -65,19 +64,17 @@ if (isset($_POST['simpan_penyaluran'])) {
     $id_rumah_sql = $id_rumah > 0 ? $id_rumah : "NULL";
     $tgl_jadwal_sql = ($tgl_jadwal !== '') ? "'" . sdb_real_escape_string($koneksi, $tgl_jadwal) . "'" : "NULL";
     $tgl_selesai_sql = ($tgl_selesai !== '') ? "'" . sdb_real_escape_string($koneksi, $tgl_selesai) . "'" : "NULL";
-    $volume_sql = $volume > 0 ? $volume : "NULL";
-
     if ($id > 0) {
         $ok = sdb_query($koneksi, "UPDATE data_penyaluran_bak_air SET
             kode_bak='$kode_e', id_konsumen=$id_konsumen_sql, id_rumah=$id_rumah_sql, status_penyaluran='$status_e',
-            tanggal_jadwal=$tgl_jadwal_sql, tanggal_selesai=$tgl_selesai_sql, volume_liter=$volume_sql, keterangan='$ket_e',
+            tanggal_jadwal=$tgl_jadwal_sql, tanggal_selesai=$tgl_selesai_sql, keterangan='$ket_e',
             updated_at=CURRENT_TIMESTAMP
             WHERE id_penyaluran=$id");
         $msg = $ok ? 'Data penyaluran berhasil diperbarui.' : ('Gagal memperbarui: ' . sdb_error($koneksi));
     } else {
         $ok = sdb_query($koneksi, "INSERT INTO data_penyaluran_bak_air
-            (kode_bak, id_konsumen, id_rumah, status_penyaluran, tanggal_jadwal, tanggal_selesai, volume_liter, keterangan)
-            VALUES ('$kode_e', $id_konsumen_sql, $id_rumah_sql, '$status_e', $tgl_jadwal_sql, $tgl_selesai_sql, $volume_sql, '$ket_e')");
+            (kode_bak, id_konsumen, id_rumah, status_penyaluran, tanggal_jadwal, tanggal_selesai, keterangan)
+            VALUES ('$kode_e', $id_konsumen_sql, $id_rumah_sql, '$status_e', $tgl_jadwal_sql, $tgl_selesai_sql, '$ket_e')");
         $msg = $ok ? 'Data penyaluran berhasil ditambahkan.' : ('Gagal menambah: ' . sdb_error($koneksi));
     }
     $keep[$ok ? 's' : 'gagal'] = $msg;
@@ -286,7 +283,6 @@ $activePage = 'penyaluran_bak_air.php';
                         <th>Bak Air</th>
                         <th>Konsumen / Unit</th>
                         <th>Jadwal</th>
-                        <th>Volume</th>
                         <th>Status Penyaluran</th>
                         <th style="width:190px">Aksi</th>
                     </tr></thead>
@@ -335,7 +331,6 @@ $activePage = 'penyaluran_bak_air.php';
                                 <div><span class="text-muted">Jadwal:</span> <span class="fw-semibold"><?= $jadwal ?></span></div>
                                 <div><span class="text-muted">Selesai:</span> <?= $selesai ?></div>
                             </td>
-                            <td><?= $r['volume_liter'] ? number_format((int)$r['volume_liter'],0,',','.') . ' L' : '-' ?></td>
                             <td>
                                 <span class="status-pill <?= $pill ?>">
                                     <?php if ($st==='Belum'): ?><i class="bi bi-slash-circle me-1"></i>Belum Disalurkan
@@ -393,17 +388,13 @@ $activePage = 'penyaluran_bak_air.php';
               <label class="form-label small fw-semibold">Kode / No. Bak Air <span class="text-danger">*</span></label>
               <input type="text" name="kode_bak" id="f_kode" class="form-control" required placeholder="BAK-001">
             </div>
-            <div class="col-md-4">
+            <div class="col-md-8">
               <label class="form-label small fw-semibold">Status Penyaluran</label>
               <select name="status_penyaluran" id="f_status" class="form-select">
                 <option value="Belum">Belum Disalurkan</option>
                 <option value="Proses">Sedang Proses (Mengalir)</option>
                 <option value="Selesai">Selesai (Hijau)</option>
               </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Volume (Liter)</label>
-              <input type="number" min="0" name="volume_liter" id="f_volume" class="form-control" placeholder="contoh: 5000">
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-semibold">Konsumen</label>
@@ -454,7 +445,6 @@ function pbaTambah(){
   document.getElementById('f_id').value='';
   document.getElementById('f_kode').value=nextKode;
   document.getElementById('f_status').value='Belum';
-  document.getElementById('f_volume').value='';
   document.getElementById('f_konsumen').value='';
   document.getElementById('f_rumah').value='';
   document.getElementById('f_jadwal').value='';
@@ -466,7 +456,6 @@ function pbaEdit(r){
   document.getElementById('f_id').value=r.id_penyaluran||'';
   document.getElementById('f_kode').value=r.kode_bak||'';
   document.getElementById('f_status').value=r.status_penyaluran||'Belum';
-  document.getElementById('f_volume').value=r.volume_liter||'';
   document.getElementById('f_konsumen').value=r.id_konsumen||'';
   document.getElementById('f_rumah').value=r.id_rumah||'';
   document.getElementById('f_jadwal').value=r.tanggal_jadwal||'';
