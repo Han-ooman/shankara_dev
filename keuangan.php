@@ -7,6 +7,8 @@ if (!isset($_SESSION['status_login']) || $_SESSION['status_login'] !== true) {
     exit();
 }
 include "includes/cek_sesi.php";
+require_once __DIR__ . '/includes/role_access.php';
+role_guard();
 include "includes/koneksi.php";
 
 function rupiah($n) { return 'Rp ' . number_format((int)$n, 0, ',', '.'); }
