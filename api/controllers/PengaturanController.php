@@ -77,7 +77,7 @@ class PengaturanController extends BaseController {
             'nama_lengkap' => 'required|min:2|max:150',
             'username' => 'required|min:3|max:50',
             'password' => 'required|min:4',
-            'role' => 'required|in:Super Admin,Admin,Marketing,Pengawas Lapangan,Kasir Keuangan,Admin Pemberkasan',
+            'role' => 'required|in:Super Admin,Direktur,Admin,Marketing,Pengawas Lapangan,Kasir Keuangan,Admin Pemberkasan',
             'status' => 'required|in:Aktif,Nonaktif',
         ]);
 
@@ -113,7 +113,7 @@ class PengaturanController extends BaseController {
 
         $data = $this->validate([
             'nama_lengkap' => 'required|min:2|max:150',
-            'role' => 'required|in:Super Admin,Admin,Marketing,Pengawas Lapangan,Kasir Keuangan,Admin Pemberkasan',
+            'role' => 'required|in:Super Admin,Direktur,Admin,Marketing,Pengawas Lapangan,Kasir Keuangan,Admin Pemberkasan',
             'status' => 'required|in:Aktif,Nonaktif',
             'password' => 'min:4',
         ]);
@@ -178,6 +178,7 @@ class PengaturanController extends BaseController {
         $this->auth();
         Response::success([
             'Super Admin',
+            'Direktur',
             'Admin',
             'Marketing',
             'Pengawas Lapangan',

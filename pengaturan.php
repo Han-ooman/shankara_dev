@@ -493,6 +493,7 @@ if (isset($_POST['restore_database'])) {
                                                     <label class="form-label small fw-semibold">Level Akses (Role)</label>
                                                     <select name="role" class="form-select form-control-custom">
                                                         <option value="Super Admin" <?= $u['role'] == 'Super Admin' ? 'selected' : '' ?>>Super Admin</option>
+                                                        <option value="Direktur" <?= $u['role'] == 'Direktur' ? 'selected' : '' ?>>Direktur</option>
                                                         <option value="Admin Pemberkasan" <?= $u['role'] == 'Admin Pemberkasan' ? 'selected' : '' ?>>Admin Pemberkasan</option>
                                                         <option value="Pengawas Lapangan" <?= $u['role'] == 'Pengawas Lapangan' ? 'selected' : '' ?>>Pengawas Lapangan</option>
                                                         <option value="Kasir Keuangan" <?= $u['role'] == 'Kasir Keuangan' ? 'selected' : '' ?>>Kasir Keuangan</option>
@@ -709,6 +710,7 @@ if (isset($_POST['restore_database'])) {
                         <label class="form-label small fw-semibold">Level Akses (Role)</label>
                         <select name="role" class="form-select form-control-custom">
                             <option value="Super Admin">Super Admin</option>
+                            <option value="Direktur">Direktur</option>
                             <option value="Admin Pemberkasan">Admin Pemberkasan</option>
                             <option value="Pengawas Lapangan">Pengawas Lapangan</option>
                             <option value="Kasir Keuangan">Kasir Keuangan</option>
