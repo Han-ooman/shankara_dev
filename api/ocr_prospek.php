@@ -111,31 +111,59 @@ $payload = [
     ]
 ];
 
-$url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . rawurlencode($apiKey);
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-    CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-    CURLOPT_TIMEOUT => 45,
-]);
-$resp = curl_exec($ch);
-$httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$curlErr = curl_error($ch);
-curl_close($ch);
+// Coba beberapa versi API + model. Model lama (gemini-1.5-flash) bisa tidak
+// tersedia lagi di v1beta, jadi beri fallback otomatis tanpa perlu set ulang env.
+$models = [$model];
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest', 'gemini-2.5-pro', 'gemini-1.5-pro'] as $fallback) {
+    if (!in_array($fallback, $models, true)) $models[] = $fallback;
+}
+$versions = ['v1beta', 'v1'];
+$json = null;
+$lastError = '';
+$tried = [];
+$body = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
-if ($resp === false) {
-    http_response_code(502);
-    echo json_encode(['ok' => false, 'error' => 'Gagal menghubungi Gemini: ' . $curlErr]);
-    exit;
+foreach ($versions as $ver) {
+    foreach ($models as $tryModel) {
+        $tried[] = $ver . '/' . $tryModel;
+        $url = 'https://generativelanguage.googleapis.com/' . $ver . '/models/' . rawurlencode($tryModel) . ':generateContent?key=' . rawurlencode($apiKey);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_TIMEOUT => 45,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+
+        if ($resp === false) {
+            $lastError = 'Gagal menghubungi Gemini: ' . $curlErr;
+            continue;
+        }
+        $decoded = json_decode($resp, true);
+        if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded)) {
+            $json = $decoded;
+            break 2;
+        }
+        $msg = $decoded['error']['message'] ?? ('HTTP ' . $httpCode);
+        $lastError = 'Gemini error (' . $ver . '/' . $tryModel . '): ' . $msg;
+        // API key invalid / kuota habis: tidak perlu coba model lain
+        if ($httpCode === 400 && stripos($msg, 'API key') !== false) break 2;
+        if ($httpCode === 429) break 2;
+    }
 }
 
-$json = json_decode($resp, true);
-if ($httpCode < 200 || $httpCode >= 300) {
-    $msg = $json['error']['message'] ?? ('HTTP ' . $httpCode);
+if (!is_array($json)) {
     http_response_code(502);
-    echo json_encode(['ok' => false, 'error' => 'Gemini error: ' . $msg]);
+    echo json_encode([
+        'ok' => false,
+        'error' => $lastError ?: 'Gemini tidak merespons.',
+        'tried' => $tried,
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
