@@ -410,6 +410,30 @@ if (!empty($errorInsert)) {
                                             <input type="hidden" name="edit_prospek" value="1">
                                             <input type="hidden" name="id_prospek" value="<?= $p['id_prospek'] ?>">
                                             <div class="modal-body">
+                                                <div class="border rounded-4 p-3 mb-3 bg-light-subtle">
+                                                    <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                                                        <div>
+                                                            <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
+                                                            <div class="text-muted" style="font-size:.78rem;">Pilih foto, teks dibaca di perangkat Anda (foto tidak diupload).</div>
+                                                        </div>
+                                                        <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
+                                                            <i class="bi bi-image me-1"></i>Pilih Foto
+                                                            <input type="file" accept="image/*" class="d-none ocr-foto-edit" data-target="<?= $p['id_prospek'] ?>">
+                                                        </label>
+                                                    </div>
+                                                    <div class="small text-muted mt-2 ocr-status-edit" id="ocrStatusEdit<?= $p['id_prospek'] ?>" style="display:none;"></div>
+                                                    <div class="progress mt-2 ocr-progress-wrap-edit" id="ocrProgressWrapEdit<?= $p['id_prospek'] ?>" style="height:6px; display:none;">
+                                                        <div class="progress-bar" id="ocrProgressEdit<?= $p['id_prospek'] ?>" role="progressbar" style="width:0%"></div>
+                                                    </div>
+                                                    <div class="mt-2" id="ocrResultWrapEdit<?= $p['id_prospek'] ?>" style="display:none;">
+                                                        <label class="form-label small fw-semibold mb-1">Hasil baca (bisa diedit)</label>
+                                                        <textarea id="ocrTextEdit<?= $p['id_prospek'] ?>" class="form-control form-control-sm rounded-3" rows="3"></textarea>
+                                                        <div class="d-flex gap-2 mt-2 flex-wrap">
+                                                            <button type="button" class="btn btn-sm btn-success rounded-pill ocr-apply-edit" data-target="<?= $p['id_prospek'] ?>"><i class="bi bi-magic me-1"></i>Isi Otomatis ke Form</button>
+                                                            <button type="button" class="btn btn-sm btn-light rounded-pill ocr-clear-edit" data-target="<?= $p['id_prospek'] ?>">Bersihkan</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                                 <div class="row g-3">
                                                     <div class="col-md-6">
                                                         <label class="form-label small fw-semibold">Nama Lengkap</label>
@@ -502,6 +526,30 @@ if (!empty($errorInsert)) {
                 <?= csrf_field() ?>
                 <input type="hidden" name="tambah_prospek" value="1">
                 <div class="modal-body">
+                    <div class="border rounded-4 p-3 mb-3 bg-light-subtle">
+                        <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                            <div>
+                                <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
+                                <div class="text-muted" style="font-size:.78rem;">Pilih foto KTP/catatan. Teks dibaca di perangkat Anda, <strong>foto tidak diupload</strong> ke database.</div>
+                            </div>
+                            <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
+                                <i class="bi bi-image me-1"></i>Pilih Foto
+                                <input type="file" id="ocrFotoTambah" accept="image/*" class="d-none">
+                            </label>
+                        </div>
+                        <div id="ocrStatusTambah" class="small text-muted mt-2" style="display:none;"></div>
+                        <div class="progress mt-2" id="ocrProgressWrapTambah" style="height:6px; display:none;">
+                            <div class="progress-bar" id="ocrProgressTambah" role="progressbar" style="width:0%"></div>
+                        </div>
+                        <div class="mt-2" id="ocrResultWrapTambah" style="display:none;">
+                            <label class="form-label small fw-semibold mb-1">Hasil baca (bisa diedit sebelum dipakai)</label>
+                            <textarea id="ocrTextTambah" class="form-control form-control-sm rounded-3" rows="3" placeholder="Hasil teks dari foto akan muncul di sini..."></textarea>
+                            <div class="d-flex gap-2 mt-2 flex-wrap">
+                                <button type="button" class="btn btn-sm btn-success rounded-pill" id="ocrApplyTambah"><i class="bi bi-magic me-1"></i>Isi Otomatis ke Form</button>
+                                <button type="button" class="btn btn-sm btn-light rounded-pill" id="ocrClearTambah">Bersihkan</button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Nama Lengkap</label>
@@ -569,6 +617,205 @@ if (!empty($errorInsert)) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="assets/js/app.js"></script>
+<script>
+(function () {
+  function norm(s) { return (s || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim(); }
+  function digits(s) { return (s || '').replace(/\D+/g, ''); }
+
+  function parseProspekText(raw) {
+    var text = norm(raw);
+    var lines = raw.split(/\r?\n/).map(function (l) { return norm(l); }).filter(Boolean);
+    var out = { name_lengkap: '', no_ktp: '', no_whatsapp: '', pekerjaan: '' };
+
+    // NIK/KTP: 16 digit
+    var nik = text.match(/(?:NIK|NO\.?\s*KTP|KTP)?\s*[:\-]?\s*([0-9\s]{16,25})/i);
+    if (nik) {
+      var d = digits(nik[1]);
+      if (d.length >= 16) out.no_ktp = d.slice(0, 16);
+    }
+    if (!out.no_ktp) {
+      var any16 = text.match(/\b(\d{16})\b/);
+      if (any16) out.no_ktp = any16[1];
+    }
+
+    // WhatsApp/HP
+    var wa = text.match(/(?:WA|WHATSAPP|NO\.?\s*HP|HP|TELP|TELEPON|HANDPHONE)\s*[:\-]?\s*([+0-9][0-9\s\-]{8,20})/i);
+    var waNum = digits(wa ? wa[1] : '');
+    if (!waNum) {
+      var anyPhone = text.match(/(\+62|62|0)8[0-9\s\-]{7,15}/);
+      waNum = digits(anyPhone ? anyPhone[0] : '');
+    }
+    if (waNum.length >= 9) out.no_whatsapp = waNum;
+
+    // Nama
+    var namaLine = lines.find(function (l) { return /^nama\s*[:\-]/i.test(l); });
+    if (namaLine) {
+      out.name_lengkap = norm(namaLine.replace(/^nama\s*[:\-]\s*/i, ''));
+    } else {
+      // heuristik: baris huruf kapital yang bukan label umum
+      var banned = /^(nik|provinsi|kabupaten|kota|tempat|tgl|lahir|jenis|kelamin|alamat|agama|status|pekerjaan|kewarganegaraan|berlaku|gol|darah|rt|rw|desa|kecamatan)\b/i;
+      var cand = lines.find(function (l) {
+        if (banned.test(l)) return false;
+        if (digits(l).length > 6) return false;
+        var letters = l.replace(/[^A-Za-z\s\.'`,]/g, '');
+        return letters.length >= 5 && /[A-Za-z]/.test(l);
+      });
+      if (cand) out.name_lengkap = cand.replace(/[^A-Za-z\s\.'`,]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    // Pekerjaan
+    var kerjaLine = lines.find(function (l) { return /^pekerjaan\s*[:\-]/i.test(l); });
+    if (kerjaLine) out.pekerjaan = norm(kerjaLine.replace(/^pekerjaan\s*[:\-]\s*/i, ''));
+
+    return out;
+  }
+
+  function setStatus(el, msg, show) {
+    if (!el) return;
+    el.style.display = show ? '' : 'none';
+    el.textContent = msg || '';
+  }
+
+  function fillForm(scopeEl, data) {
+    if (!scopeEl) return;
+    var map = {
+      name_lengkap: scopeEl.querySelector('[name="name_lengkap"]'),
+      no_ktp: scopeEl.querySelector('[name="no_ktp"]'),
+      pekerjaan: scopeEl.querySelector('[name="pekerjaan"]'),
+      no_whatsapp: scopeEl.querySelector('[name="no_whatsapp"]')
+    };
+    Object.keys(map).forEach(function (k) {
+      var input = map[k];
+      if (!input || !data[k]) return;
+      // isi jika kosong, atau timpa jika user belum mengubah manual? aman: isi kalau kosong
+      if (!norm(input.value)) input.value = data[k];
+    });
+  }
+
+  async function runOcr(file, onProgress) {
+    if (!window.Tesseract) throw new Error('Library OCR belum termuat. Pastikan koneksi internet aktif.');
+    var opts = {
+      logger: function (m) {
+        if (m && m.status === 'recognizing text' && typeof onProgress === 'function') {
+          onProgress(Math.round((m.progress || 0) * 100));
+        }
+      }
+    };
+    var res = await Tesseract.recognize(file, 'ind+eng', opts);
+    return (res && res.data && res.data.text) ? res.data.text : '';
+  }
+
+  // Tambah modal
+  var fileTambah = document.getElementById('ocrFotoTambah');
+  var statusTambah = document.getElementById('ocrStatusTambah');
+  var progressWrapTambah = document.getElementById('ocrProgressWrapTambah');
+  var progressTambah = document.getElementById('ocrProgressTambah');
+  var resultWrapTambah = document.getElementById('ocrResultWrapTambah');
+  var textTambah = document.getElementById('ocrTextTambah');
+  var applyTambah = document.getElementById('ocrApplyTambah');
+  var clearTambah = document.getElementById('ocrClearTambah');
+
+  if (fileTambah) {
+    fileTambah.addEventListener('change', async function () {
+      var file = fileTambah.files && fileTambah.files[0];
+      if (!file) return;
+      setStatus(statusTambah, 'Membaca teks dari foto... (foto tidak diupload)', true);
+      progressWrapTambah.style.display = '';
+      progressTambah.style.width = '5%';
+      resultWrapTambah.style.display = 'none';
+      try {
+        var text = await runOcr(file, function (p) { progressTambah.style.width = Math.max(5, p) + '%'; });
+        textTambah.value = norm(text);
+        resultWrapTambah.style.display = '';
+        progressTambah.style.width = '100%';
+        setStatus(statusTambah, 'Selesai dibaca. Periksa hasil lalu klik "Isi Otomatis ke Form".', true);
+      } catch (err) {
+        setStatus(statusTambah, 'Gagal membaca foto: ' + (err && err.message ? err.message : err), true);
+      }
+    });
+  }
+  if (applyTambah) {
+    applyTambah.addEventListener('click', function () {
+      var modal = document.getElementById('modalTambah');
+      var data = parseProspekText(textTambah.value || '');
+      fillForm(modal, data);
+      // isi juga field yang masih kosong dengan fallback nama dari baris pertama kalau ada
+      if (!modal.querySelector('[name="name_lengkap"]').value) {
+        var first = (textTambah.value || '').split(/\r?\n/).map(norm).find(Boolean);
+        if (first && digits(first).length < 6) modal.querySelector('[name="name_lengkap"]').value = first;
+      }
+      setStatus(statusTambah, 'Data dicoba diisi ke form. Silakan periksa sebelum simpan.', true);
+    });
+  }
+  if (clearTambah) {
+    clearTambah.addEventListener('click', function () {
+      textTambah.value = '';
+      fileTambah.value = '';
+      resultWrapTambah.style.display = 'none';
+      progressWrapTambah.style.display = 'none';
+      progressTambah.style.width = '0%';
+      setStatus(statusTambah, '', false);
+    });
+  }
+
+  // Edit modals
+  document.addEventListener('change', async function (e) {
+    var input = e.target;
+    if (!input.classList || !input.classList.contains('ocr-foto-edit')) return;
+    var id = input.getAttribute('data-target');
+    var file = input.files && input.files[0];
+    if (!id || !file) return;
+    var statusEl = document.getElementById('ocrStatusEdit' + id);
+    var wrap = document.getElementById('ocrProgressWrapEdit' + id);
+    var bar = document.getElementById('ocrProgressEdit' + id);
+    var resultWrap = document.getElementById('ocrResultWrapEdit' + id);
+    var textEl = document.getElementById('ocrTextEdit' + id);
+    setStatus(statusEl, 'Membaca teks dari foto... (foto tidak diupload)', true);
+    wrap.style.display = ''; bar.style.width = '5%'; resultWrap.style.display = 'none';
+    try {
+      var text = await runOcr(file, function (p) { bar.style.width = Math.max(5, p) + '%'; });
+      textEl.value = norm(text);
+      resultWrap.style.display = '';
+      bar.style.width = '100%';
+      setStatus(statusEl, 'Selesai dibaca. Periksa hasil lalu klik "Isi Otomatis ke Form".', true);
+    } catch (err) {
+      setStatus(statusEl, 'Gagal membaca foto: ' + (err && err.message ? err.message : err), true);
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var apply = e.target.closest('.ocr-apply-edit');
+    if (apply) {
+      var id = apply.getAttribute('data-target');
+      var modal = document.getElementById('modalEdit' + id);
+      var textEl = document.getElementById('ocrTextEdit' + id);
+      var data = parseProspekText(textEl ? textEl.value : '');
+      // untuk edit, isi hanya field kosong agar tidak menimpa data existing tanpa sengaja
+      fillForm(modal, data);
+      var statusEl = document.getElementById('ocrStatusEdit' + id);
+      setStatus(statusEl, 'Data dicoba diisi ke field yang masih kosong. Silakan periksa sebelum simpan.', true);
+      return;
+    }
+    var clear = e.target.closest('.ocr-clear-edit');
+    if (clear) {
+      var id2 = clear.getAttribute('data-target');
+      var textEl2 = document.getElementById('ocrTextEdit' + id2);
+      var statusEl2 = document.getElementById('ocrStatusEdit' + id2);
+      var wrap2 = document.getElementById('ocrProgressWrapEdit' + id2);
+      var bar2 = document.getElementById('ocrProgressEdit' + id2);
+      var resultWrap2 = document.getElementById('ocrResultWrapEdit' + id2);
+      var input2 = document.querySelector('.ocr-foto-edit[data-target="' + id2 + '"]');
+      if (textEl2) textEl2.value = '';
+      if (input2) input2.value = '';
+      if (resultWrap2) resultWrap2.style.display = 'none';
+      if (wrap2) wrap2.style.display = 'none';
+      if (bar2) bar2.style.width = '0%';
+      setStatus(statusEl2, '', false);
+    }
+  });
+})();
+</script>
 </body>
 </html>
