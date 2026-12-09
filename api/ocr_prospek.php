@@ -1,15 +1,15 @@
 ﻿<?php
-require_once __DIR__ . '/../includes/security.php';
-require_once __DIR__ . '/../includes/session_db.php';
+require_once __DIR__ . '/../includes/security.php'; // session handler + hardening
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 
 if (empty($_SESSION['status_login']) || $_SESSION['status_login'] !== true) {
     http_response_code(401);
-    echo json_encode(['ok' => false, 'error' => 'Sesi login tidak valid. Silakan login ulang.']);
+    echo json_encode(['ok' => false, 'error' => 'Sesi login tidak valid. Silakan refresh halaman lalu login ulang.']);
     exit;
 }
 
@@ -29,7 +29,6 @@ $apiKey = trim((string)(getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? 
 $model = trim((string)(getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? '')));
 $cfgLocal = dirname(__DIR__) . '/config/local.php';
 if (is_file($cfgLocal)) {
-    // local.php may define $CONFIG_GEMINI_API_KEY / $CONFIG_GEMINI_MODEL
     include $cfgLocal;
     if ($apiKey === '' && isset($CONFIG_GEMINI_API_KEY)) $apiKey = trim((string)$CONFIG_GEMINI_API_KEY);
     if ($model === '' && isset($CONFIG_GEMINI_MODEL)) $model = trim((string)$CONFIG_GEMINI_MODEL);
@@ -83,7 +82,6 @@ if (function_exists('finfo_open')) {
 }
 $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 if (!in_array($mime, $allowed, true)) {
-    // fallback by extension
     $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
     $map = ['jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','heic'=>'image/heic','heif'=>'image/heif'];
     $mime = $map[$ext] ?? $mime;
@@ -153,7 +151,6 @@ $clean = preg_replace('/^```(?:json)?\s*/i', '', $clean);
 $clean = preg_replace('/\s*```$/', '', $clean);
 $parsed = json_decode($clean, true);
 if (!is_array($parsed)) {
-    // coba ambil objek JSON di dalam teks
     if (preg_match('/\{.*\}/s', $clean, $m)) {
         $parsed = json_decode($m[0], true);
     }
