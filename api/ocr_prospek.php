@@ -114,8 +114,9 @@ $payload = [
 // Coba beberapa versi API + model. Model lama/deprecated bisa tidak tersedia,
 // jadi beri fallback otomatis tanpa perlu set ulang env.
 // Hindari model yang sering dibatasi untuk user baru (mis. gemini-2.5-pro).
+// Tambahkan gemini-3.8-flash sesuai rekomendasi error API terbaru.
 $models = [$model];
-foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash-latest'] as $fallback) {
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash-latest', 'gemini-3.8-flash'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
 $versions = ['v1beta', 'v1'];
