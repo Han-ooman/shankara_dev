@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Contoh konfigurasi lokal. Salin file ini menjadi config/local.php
 // lalu isi dengan kredensial database yang sebenarnya.
 // config/local.php TIDAK ikut di-commit (lihat .gitignore).
