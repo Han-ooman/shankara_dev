@@ -414,7 +414,7 @@ if (!empty($errorInsert)) {
                                                     <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
                                                         <div>
                                                             <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
-                                                            <div class="text-muted" style="font-size:.78rem;">Pilih foto, teks dibaca di perangkat Anda (foto tidak diupload).</div>
+                                                            <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses di perangkat Anda (tidak diupload).</div>
                                                         </div>
                                                         <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
                                                             <i class="bi bi-image me-1"></i>Pilih Foto
@@ -530,7 +530,7 @@ if (!empty($errorInsert)) {
                         <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
                             <div>
                                 <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
-                                <div class="text-muted" style="font-size:.78rem;">Pilih foto KTP/catatan. Teks dibaca di perangkat Anda, <strong>foto tidak diupload</strong> ke database.</div>
+                                <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses di perangkat Anda, <strong>tidak diupload</strong> ke database.</div>
                             </div>
                             <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
                                 <i class="bi bi-image me-1"></i>Pilih Foto
@@ -623,51 +623,85 @@ if (!empty($errorInsert)) {
 (function () {
   function norm(s) { return (s || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim(); }
   function digits(s) { return (s || '').replace(/\D+/g, ''); }
+  function fixNikDigits(s) {
+    // perbaiki karakter yang sering salah terbaca pada NIK
+    return (s || '')
+      .replace(/[oOQ]/g, '0')
+      .replace(/[lI|]/g, '1')
+      .replace(/[zZ]/g, '2')
+      .replace(/[sS]/g, '5')
+      .replace(/[bB]/g, '8')
+      .replace(/[gG]/g, '9');
+  }
+  function cleanName(s) {
+    return norm((s || '').replace(/[^A-Za-z\s\.'`,\-]/g, ' ').replace(/\s+/g, ' '))
+      .replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '')
+      .trim();
+  }
+  function cleanJob(s) {
+    return norm((s || '').replace(/[^A-Za-z0-9\s\.'`,\-\/()]/g, ' ').replace(/\s+/g, ' '))
+      .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
+      .trim();
+  }
+  function pickAfterLabel(lines, labelRegex, cleaner) {
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (!labelRegex.test(l)) continue;
+      // nilai di baris yang sama: "Nama : BUDI"
+      var same = norm(l.replace(labelRegex, '').replace(/^[:\-=\s]+/, ''));
+      if (same && cleaner(same).length >= 2) return cleaner(same);
+      // nilai di baris berikutnya
+      for (var j = i + 1; j < Math.min(lines.length, i + 3); j++) {
+        var next = cleaner(lines[j] || '');
+        if (next.length >= 2) return next;
+      }
+    }
+    return '';
+  }
 
   function parseProspekText(raw) {
     var text = norm(raw);
     var lines = raw.split(/\r?\n/).map(function (l) { return norm(l); }).filter(Boolean);
-    var out = { name_lengkap: '', no_ktp: '', no_whatsapp: '', pekerjaan: '' };
+    var out = { name_lengkap: '', no_ktp: '', pekerjaan: '' };
 
-    // NIK/KTP: 16 digit
-    var nik = text.match(/(?:NIK|NO\.?\s*KTP|KTP)?\s*[:\-]?\s*([0-9\s]{16,25})/i);
-    if (nik) {
-      var d = digits(nik[1]);
-      if (d.length >= 16) out.no_ktp = d.slice(0, 16);
-    }
-    if (!out.no_ktp) {
-      var any16 = text.match(/\b(\d{16})\b/);
-      if (any16) out.no_ktp = any16[1];
-    }
-
-    // WhatsApp/HP
-    var wa = text.match(/(?:WA|WHATSAPP|NO\.?\s*HP|HP|TELP|TELEPON|HANDPHONE)\s*[:\-]?\s*([+0-9][0-9\s\-]{8,20})/i);
-    var waNum = digits(wa ? wa[1] : '');
-    if (!waNum) {
-      var anyPhone = text.match(/(\+62|62|0)8[0-9\s\-]{7,15}/);
-      waNum = digits(anyPhone ? anyPhone[0] : '');
-    }
-    if (waNum.length >= 9) out.no_whatsapp = waNum;
-
-    // Nama
-    var namaLine = lines.find(function (l) { return /^nama\s*[:\-]/i.test(l); });
-    if (namaLine) {
-      out.name_lengkap = norm(namaLine.replace(/^nama\s*[:\-]\s*/i, ''));
+    // NIK/KTP: ambil 16 digit (toleran OCR salah baca angka)
+    var nikCtx = raw.match(/(?:NIK|NO\.?\s*KTP|KTP)\s*[:\-]?\s*([A-Za-z0-9\s:]{16,30})/i);
+    var nikCandidate = nikCtx ? nikCtx[1] : raw;
+    var nikFixed = fixNikDigits(nikCandidate);
+    var d = digits(nikFixed);
+    if (d.length >= 16) {
+      out.no_ktp = d.slice(0, 16);
     } else {
-      // heuristik: baris huruf kapital yang bukan label umum
-      var banned = /^(nik|provinsi|kabupaten|kota|tempat|tgl|lahir|jenis|kelamin|alamat|agama|status|pekerjaan|kewarganegaraan|berlaku|gol|darah|rt|rw|desa|kecamatan)\b/i;
-      var cand = lines.find(function (l) {
-        if (banned.test(l)) return false;
-        if (digits(l).length > 6) return false;
-        var letters = l.replace(/[^A-Za-z\s\.'`,]/g, '');
-        return letters.length >= 5 && /[A-Za-z]/.test(l);
-      });
-      if (cand) out.name_lengkap = cand.replace(/[^A-Za-z\s\.'`,]/g, ' ').replace(/\s+/g, ' ').trim();
+      var any16 = digits(fixNikDigits(raw)).match(/\d{16}/);
+      if (any16) out.no_ktp = any16[0];
     }
 
-    // Pekerjaan
-    var kerjaLine = lines.find(function (l) { return /^pekerjaan\s*[:\-]/i.test(l); });
-    if (kerjaLine) out.pekerjaan = norm(kerjaLine.replace(/^pekerjaan\s*[:\-]\s*/i, ''));
+    // Nama (khusus label Nama)
+    var nama = pickAfterLabel(lines, /^nama\s*[:\-]?/i, cleanName);
+    if (!nama) {
+      var namaLine = lines.find(function (l) { return /^nama\b/i.test(l); });
+      if (namaLine) nama = cleanName(namaLine.replace(/^nama\s*[:\-]?\s*/i, ''));
+    }
+    if (!nama) {
+      // fallback: baris kapital setelah NIK, bukan label KTP umum
+      var banned = /^(provinsi|kabupaten|kota|nik|nama|tempat|tgl|lahir|jenis|kelamin|alamat|rt|rw|kel|desa|kecamatan|agama|status|perkawinan|pekerjaan|kewarganegaraan|berlaku|gol|darah)\b/i;
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        if (banned.test(l)) continue;
+        if (digits(fixNikDigits(l)).length >= 10) continue;
+        var c = cleanName(l);
+        if (c.length >= 3 && /[A-Za-z]{2}/.test(c)) { nama = c; break; }
+      }
+    }
+    out.name_lengkap = nama;
+
+    // Pekerjaan (khusus label Pekerjaan)
+    var kerja = pickAfterLabel(lines, /^pekerjaan\s*[:\-]?/i, cleanJob);
+    if (!kerja) {
+      var kerjaLine = lines.find(function (l) { return /^pekerjaan\b/i.test(l); });
+      if (kerjaLine) kerja = cleanJob(kerjaLine.replace(/^pekerjaan\s*[:\-]?\s*/i, ''));
+    }
+    out.pekerjaan = kerja;
 
     return out;
   }
@@ -678,19 +712,18 @@ if (!empty($errorInsert)) {
     el.textContent = msg || '';
   }
 
-  function fillForm(scopeEl, data) {
+  function fillForm(scopeEl, data, opts) {
     if (!scopeEl) return;
+    var force = !!(opts && opts.force);
     var map = {
       name_lengkap: scopeEl.querySelector('[name="name_lengkap"]'),
       no_ktp: scopeEl.querySelector('[name="no_ktp"]'),
-      pekerjaan: scopeEl.querySelector('[name="pekerjaan"]'),
-      no_whatsapp: scopeEl.querySelector('[name="no_whatsapp"]')
+      pekerjaan: scopeEl.querySelector('[name="pekerjaan"]')
     };
     Object.keys(map).forEach(function (k) {
       var input = map[k];
       if (!input || !data[k]) return;
-      // isi jika kosong, atau timpa jika user belum mengubah manual? aman: isi kalau kosong
-      if (!norm(input.value)) input.value = data[k];
+      if (force || !norm(input.value)) input.value = data[k];
     });
   }
 
@@ -740,13 +773,9 @@ if (!empty($errorInsert)) {
     applyTambah.addEventListener('click', function () {
       var modal = document.getElementById('modalTambah');
       var data = parseProspekText(textTambah.value || '');
-      fillForm(modal, data);
-      // isi juga field yang masih kosong dengan fallback nama dari baris pertama kalau ada
-      if (!modal.querySelector('[name="name_lengkap"]').value) {
-        var first = (textTambah.value || '').split(/\r?\n/).map(norm).find(Boolean);
-        if (first && digits(first).length < 6) modal.querySelector('[name="name_lengkap"]').value = first;
-      }
-      setStatus(statusTambah, 'Data dicoba diisi ke form. Silakan periksa sebelum simpan.', true);
+      fillForm(modal, data, { force: true });
+      var filled = ['name_lengkap','no_ktp','pekerjaan'].filter(function(k){ return !!data[k]; });
+      setStatus(statusTambah, filled.length ? ('Terisi: ' + filled.join(', ') + '. Periksa sebelum simpan.') : 'Nama/NIK/Pekerjaan belum terdeteksi jelas. Coba foto lebih dekat/terang lalu edit manual.', true);
     });
   }
   if (clearTambah) {
@@ -792,10 +821,10 @@ if (!empty($errorInsert)) {
       var modal = document.getElementById('modalEdit' + id);
       var textEl = document.getElementById('ocrTextEdit' + id);
       var data = parseProspekText(textEl ? textEl.value : '');
-      // untuk edit, isi hanya field kosong agar tidak menimpa data existing tanpa sengaja
-      fillForm(modal, data);
+      fillForm(modal, data, { force: true });
       var statusEl = document.getElementById('ocrStatusEdit' + id);
-      setStatus(statusEl, 'Data dicoba diisi ke field yang masih kosong. Silakan periksa sebelum simpan.', true);
+      var filled = ['name_lengkap','no_ktp','pekerjaan'].filter(function(k){ return !!data[k]; });
+      setStatus(statusEl, filled.length ? ('Terisi: ' + filled.join(', ') + '. Periksa sebelum simpan.') : 'Nama/NIK/Pekerjaan belum terdeteksi jelas. Coba foto lebih dekat/terang lalu edit manual.', true);
       return;
     }
     var clear = e.target.closest('.ocr-clear-edit');
