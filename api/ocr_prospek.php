@@ -33,7 +33,7 @@ if (is_file($cfgLocal)) {
     if ($apiKey === '' && isset($CONFIG_GEMINI_API_KEY)) $apiKey = trim((string)$CONFIG_GEMINI_API_KEY);
     if ($model === '' && isset($CONFIG_GEMINI_MODEL)) $model = trim((string)$CONFIG_GEMINI_MODEL);
 }
-if ($model === '') $model = 'gemini-1.5-flash';
+if ($model === '') $model = 'gemini-2.5-flash';
 if ($apiKey === '') {
     http_response_code(500);
     echo json_encode(['ok' => false, 'error' => 'GEMINI_API_KEY belum diatur di server (env Vercel / config/local.php).']);
@@ -113,8 +113,10 @@ $payload = [
 
 // Coba beberapa versi API + model. Model lama (gemini-1.5-flash) bisa tidak
 // tersedia lagi di v1beta, jadi beri fallback otomatis tanpa perlu set ulang env.
+// Kami menghilangkan gemini-1.5-pro karena model tersebut tidak tersedia di v1
+// dan justru menyebabkan error "not found for API version v1".
 $models = [$model];
-foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest', 'gemini-2.5-pro', 'gemini-1.5-pro'] as $fallback) {
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest', 'gemini-2.5-pro'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
 $versions = ['v1beta', 'v1'];
