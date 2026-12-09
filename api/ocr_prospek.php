@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once __DIR__ . '/../includes/security.php'; // session handler + hardening
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
