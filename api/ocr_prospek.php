@@ -111,12 +111,11 @@ $payload = [
     ]
 ];
 
-// Coba beberapa versi API + model. Model lama (gemini-1.5-flash) bisa tidak
-// tersedia lagi di v1beta, jadi beri fallback otomatis tanpa perlu set ulang env.
-// Kami menghilangkan gemini-1.5-pro karena model tersebut tidak tersedia di v1
-// dan justru menyebabkan error "not found for API version v1".
+// Coba beberapa versi API + model. Model lama/deprecated bisa tidak tersedia,
+// jadi beri fallback otomatis tanpa perlu set ulang env.
+// Hindari model yang sering dibatasi untuk user baru (mis. gemini-2.5-pro).
 $models = [$model];
-foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest', 'gemini-2.5-pro'] as $fallback) {
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash-latest'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
 $versions = ['v1beta', 'v1'];
