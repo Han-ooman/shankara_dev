@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Contoh konfigurasi lokal. Salin file ini menjadi config/local.php
 // lalu isi dengan kredensial database yang sebenarnya.
 // config/local.php TIDAK ikut di-commit (lihat .gitignore).
@@ -19,6 +19,11 @@ $CONFIG_SUPABASE_DSN      = '';
 // Username pooler wajib berformat "postgres.<project-ref>".
 $CONFIG_SUPABASE_USER     = 'postgres.iwxbdnzglypdjimeuzht';
 $CONFIG_SUPABASE_PASSWORD = 'ISI_PASSWORD_DATABASE_ANDA';
+
+// ---- Gemini OCR (opsional, untuk baca foto prospek) ----
+// Di Vercel set env GEMINI_API_KEY. Lokal bisa isi di sini.
+$CONFIG_GEMINI_API_KEY = '';
+$CONFIG_GEMINI_MODEL   = 'gemini-1.5-flash'; // contoh: gemini-1.5-flash / gemini-2.0-flash
 
 // ---- Mode koneksi aktif ----
 // 'offline' : MySQL lokal (XAMPP)

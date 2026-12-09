@@ -413,8 +413,8 @@ if (!empty($errorInsert)) {
                                                 <div class="border rounded-4 p-3 mb-3 bg-light-subtle">
                                                     <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
                                                         <div>
-                                                            <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
-                                                            <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses di perangkat Anda (tidak diupload).</div>
+                                                            <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto KTP (AI Gemini)</div>
+                                                            <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses untuk pembacaan, <strong>tidak disimpan ke database</strong>.</div>
                                                         </div>
                                                         <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
                                                             <i class="bi bi-image me-1"></i>Pilih Foto
@@ -529,8 +529,8 @@ if (!empty($errorInsert)) {
                     <div class="border rounded-4 p-3 mb-3 bg-light-subtle">
                         <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
                             <div>
-                                <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto / Gambar (OCR)</div>
-                                <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses di perangkat Anda, <strong>tidak diupload</strong> ke database.</div>
+                                <div class="fw-semibold small"><i class="bi bi-camera me-1"></i>Baca Foto KTP (AI Gemini)</div>
+                                <div class="text-muted" style="font-size:.78rem;">Hanya membaca <strong>Nama, NIK/KTP, dan Pekerjaan</strong>. Foto diproses untuk pembacaan, <strong>tidak disimpan ke database</strong>.</div>
                             </div>
                             <label class="btn btn-sm btn-outline-primary rounded-pill mb-0">
                                 <i class="bi bi-image me-1"></i>Pilih Foto
@@ -617,94 +617,11 @@ if (!empty($errorInsert)) {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="assets/js/app.js"></script>
 <script>
 (function () {
   function norm(s) { return (s || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim(); }
   function digits(s) { return (s || '').replace(/\D+/g, ''); }
-  function fixNikDigits(s) {
-    // perbaiki karakter yang sering salah terbaca pada NIK
-    return (s || '')
-      .replace(/[oOQ]/g, '0')
-      .replace(/[lI|]/g, '1')
-      .replace(/[zZ]/g, '2')
-      .replace(/[sS]/g, '5')
-      .replace(/[bB]/g, '8')
-      .replace(/[gG]/g, '9');
-  }
-  function cleanName(s) {
-    return norm((s || '').replace(/[^A-Za-z\s\.'`,\-]/g, ' ').replace(/\s+/g, ' '))
-      .replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '')
-      .trim();
-  }
-  function cleanJob(s) {
-    return norm((s || '').replace(/[^A-Za-z0-9\s\.'`,\-\/()]/g, ' ').replace(/\s+/g, ' '))
-      .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
-      .trim();
-  }
-  function pickAfterLabel(lines, labelRegex, cleaner) {
-    for (var i = 0; i < lines.length; i++) {
-      var l = lines[i];
-      if (!labelRegex.test(l)) continue;
-      // nilai di baris yang sama: "Nama : BUDI"
-      var same = norm(l.replace(labelRegex, '').replace(/^[:\-=\s]+/, ''));
-      if (same && cleaner(same).length >= 2) return cleaner(same);
-      // nilai di baris berikutnya
-      for (var j = i + 1; j < Math.min(lines.length, i + 3); j++) {
-        var next = cleaner(lines[j] || '');
-        if (next.length >= 2) return next;
-      }
-    }
-    return '';
-  }
-
-  function parseProspekText(raw) {
-    var text = norm(raw);
-    var lines = raw.split(/\r?\n/).map(function (l) { return norm(l); }).filter(Boolean);
-    var out = { name_lengkap: '', no_ktp: '', pekerjaan: '' };
-
-    // NIK/KTP: ambil 16 digit (toleran OCR salah baca angka)
-    var nikCtx = raw.match(/(?:NIK|NO\.?\s*KTP|KTP)\s*[:\-]?\s*([A-Za-z0-9\s:]{16,30})/i);
-    var nikCandidate = nikCtx ? nikCtx[1] : raw;
-    var nikFixed = fixNikDigits(nikCandidate);
-    var d = digits(nikFixed);
-    if (d.length >= 16) {
-      out.no_ktp = d.slice(0, 16);
-    } else {
-      var any16 = digits(fixNikDigits(raw)).match(/\d{16}/);
-      if (any16) out.no_ktp = any16[0];
-    }
-
-    // Nama (khusus label Nama)
-    var nama = pickAfterLabel(lines, /^nama\s*[:\-]?/i, cleanName);
-    if (!nama) {
-      var namaLine = lines.find(function (l) { return /^nama\b/i.test(l); });
-      if (namaLine) nama = cleanName(namaLine.replace(/^nama\s*[:\-]?\s*/i, ''));
-    }
-    if (!nama) {
-      // fallback: baris kapital setelah NIK, bukan label KTP umum
-      var banned = /^(provinsi|kabupaten|kota|nik|nama|tempat|tgl|lahir|jenis|kelamin|alamat|rt|rw|kel|desa|kecamatan|agama|status|perkawinan|pekerjaan|kewarganegaraan|berlaku|gol|darah)\b/i;
-      for (var i = 0; i < lines.length; i++) {
-        var l = lines[i];
-        if (banned.test(l)) continue;
-        if (digits(fixNikDigits(l)).length >= 10) continue;
-        var c = cleanName(l);
-        if (c.length >= 3 && /[A-Za-z]{2}/.test(c)) { nama = c; break; }
-      }
-    }
-    out.name_lengkap = nama;
-
-    // Pekerjaan (khusus label Pekerjaan)
-    var kerja = pickAfterLabel(lines, /^pekerjaan\s*[:\-]?/i, cleanJob);
-    if (!kerja) {
-      var kerjaLine = lines.find(function (l) { return /^pekerjaan\b/i.test(l); });
-      if (kerjaLine) kerja = cleanJob(kerjaLine.replace(/^pekerjaan\s*[:\-]?\s*/i, ''));
-    }
-    out.pekerjaan = kerja;
-
-    return out;
-  }
 
   function setStatus(el, msg, show) {
     if (!el) return;
@@ -727,17 +644,42 @@ if (!empty($errorInsert)) {
     });
   }
 
-  async function runOcr(file, onProgress) {
-    if (!window.Tesseract) throw new Error('Library OCR belum termuat. Pastikan koneksi internet aktif.');
-    var opts = {
-      logger: function (m) {
-        if (m && m.status === 'recognizing text' && typeof onProgress === 'function') {
-          onProgress(Math.round((m.progress || 0) * 100));
-        }
-      }
+  function getCsrfToken(scopeEl) {
+    var input = (scopeEl || document).querySelector('input[name="csrf_token"]');
+    return input ? input.value : '';
+  }
+
+  async function runGeminiOcr(file, csrfToken, onProgress) {
+    if (typeof onProgress === 'function') onProgress(15);
+    var fd = new FormData();
+    fd.append('foto', file);
+    fd.append('csrf_token', csrfToken || '');
+    var res = await fetch('api/ocr_prospek.php', {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin'
+    });
+    if (typeof onProgress === 'function') onProgress(85);
+    var json = null;
+    try { json = await res.json(); } catch (e) { json = null; }
+    if (!res.ok || !json || json.ok !== true) {
+      var msg = (json && json.error) ? json.error : ('HTTP ' + res.status);
+      throw new Error(msg);
+    }
+    if (typeof onProgress === 'function') onProgress(100);
+    return json.data || {};
+  }
+
+  function applyDataToScope(scopeEl, data, statusEl) {
+    var clean = {
+      name_lengkap: norm(data.name_lengkap || ''),
+      no_ktp: digits(data.no_ktp || '').slice(0, 16),
+      pekerjaan: norm(data.pekerjaan || '')
     };
-    var res = await Tesseract.recognize(file, 'ind+eng', opts);
-    return (res && res.data && res.data.text) ? res.data.text : '';
+    fillForm(scopeEl, clean, { force: true });
+    var filled = ['name_lengkap','no_ktp','pekerjaan'].filter(function(k){ return !!clean[k]; });
+    setStatus(statusEl, filled.length ? ('Terisi otomatis: ' + filled.join(', ') + '. Periksa sebelum simpan.') : 'Nama/NIK/Pekerjaan tidak terdeteksi jelas. Coba foto lebih dekat/terang.', true);
+    return clean;
   }
 
   // Tambah modal
@@ -749,39 +691,53 @@ if (!empty($errorInsert)) {
   var textTambah = document.getElementById('ocrTextTambah');
   var applyTambah = document.getElementById('ocrApplyTambah');
   var clearTambah = document.getElementById('ocrClearTambah');
+  var lastTambahData = null;
 
   if (fileTambah) {
     fileTambah.addEventListener('change', async function () {
       var file = fileTambah.files && fileTambah.files[0];
       if (!file) return;
-      setStatus(statusTambah, 'Membaca teks dari foto... (foto tidak diupload)', true);
+      var modal = document.getElementById('modalTambah');
+      setStatus(statusTambah, 'Membaca foto dengan Gemini AI... (foto tidak disimpan ke database)', true);
       progressWrapTambah.style.display = '';
-      progressTambah.style.width = '5%';
+      progressTambah.style.width = '10%';
       resultWrapTambah.style.display = 'none';
+      lastTambahData = null;
       try {
-        var text = await runOcr(file, function (p) { progressTambah.style.width = Math.max(5, p) + '%'; });
-        textTambah.value = norm(text);
+        var data = await runGeminiOcr(file, getCsrfToken(modal), function (p) { progressTambah.style.width = Math.max(10, p) + '%'; });
+        lastTambahData = data;
+        textTambah.value = JSON.stringify({
+          nama_lengkap: norm(data.name_lengkap || ''),
+          no_ktp: digits(data.no_ktp || '').slice(0,16),
+          pekerjaan: norm(data.pekerjaan || '')
+        }, null, 2);
         resultWrapTambah.style.display = '';
         progressTambah.style.width = '100%';
-        setStatus(statusTambah, 'Selesai dibaca. Periksa hasil lalu klik "Isi Otomatis ke Form".', true);
+        applyDataToScope(modal, data, statusTambah);
       } catch (err) {
         setStatus(statusTambah, 'Gagal membaca foto: ' + (err && err.message ? err.message : err), true);
+        progressWrapTambah.style.display = 'none';
       }
     });
   }
   if (applyTambah) {
     applyTambah.addEventListener('click', function () {
       var modal = document.getElementById('modalTambah');
-      var data = parseProspekText(textTambah.value || '');
-      fillForm(modal, data, { force: true });
-      var filled = ['name_lengkap','no_ktp','pekerjaan'].filter(function(k){ return !!data[k]; });
-      setStatus(statusTambah, filled.length ? ('Terisi: ' + filled.join(', ') + '. Periksa sebelum simpan.') : 'Nama/NIK/Pekerjaan belum terdeteksi jelas. Coba foto lebih dekat/terang lalu edit manual.', true);
+      var data = lastTambahData;
+      if (!data) {
+        try { data = JSON.parse(textTambah.value || '{}'); } catch (e) { data = {}; }
+      } else {
+        // jika user edit textarea JSON, pakai isi textarea
+        try { data = JSON.parse(textTambah.value || '{}'); } catch (e) { /* pakai lastTambahData */ }
+      }
+      applyDataToScope(modal, data || {}, statusTambah);
     });
   }
   if (clearTambah) {
     clearTambah.addEventListener('click', function () {
       textTambah.value = '';
       fileTambah.value = '';
+      lastTambahData = null;
       resultWrapTambah.style.display = 'none';
       progressWrapTambah.style.display = 'none';
       progressTambah.style.width = '0%';
@@ -790,27 +746,35 @@ if (!empty($errorInsert)) {
   }
 
   // Edit modals
+  var lastEditData = {};
   document.addEventListener('change', async function (e) {
     var input = e.target;
     if (!input.classList || !input.classList.contains('ocr-foto-edit')) return;
     var id = input.getAttribute('data-target');
     var file = input.files && input.files[0];
     if (!id || !file) return;
+    var modal = document.getElementById('modalEdit' + id);
     var statusEl = document.getElementById('ocrStatusEdit' + id);
     var wrap = document.getElementById('ocrProgressWrapEdit' + id);
     var bar = document.getElementById('ocrProgressEdit' + id);
     var resultWrap = document.getElementById('ocrResultWrapEdit' + id);
     var textEl = document.getElementById('ocrTextEdit' + id);
-    setStatus(statusEl, 'Membaca teks dari foto... (foto tidak diupload)', true);
-    wrap.style.display = ''; bar.style.width = '5%'; resultWrap.style.display = 'none';
+    setStatus(statusEl, 'Membaca foto dengan Gemini AI... (foto tidak disimpan ke database)', true);
+    wrap.style.display = ''; bar.style.width = '10%'; resultWrap.style.display = 'none';
     try {
-      var text = await runOcr(file, function (p) { bar.style.width = Math.max(5, p) + '%'; });
-      textEl.value = norm(text);
+      var data = await runGeminiOcr(file, getCsrfToken(modal), function (p) { bar.style.width = Math.max(10, p) + '%'; });
+      lastEditData[id] = data;
+      textEl.value = JSON.stringify({
+        nama_lengkap: norm(data.name_lengkap || ''),
+        no_ktp: digits(data.no_ktp || '').slice(0,16),
+        pekerjaan: norm(data.pekerjaan || '')
+      }, null, 2);
       resultWrap.style.display = '';
       bar.style.width = '100%';
-      setStatus(statusEl, 'Selesai dibaca. Periksa hasil lalu klik "Isi Otomatis ke Form".', true);
+      applyDataToScope(modal, data, statusEl);
     } catch (err) {
       setStatus(statusEl, 'Gagal membaca foto: ' + (err && err.message ? err.message : err), true);
+      wrap.style.display = 'none';
     }
   });
 
@@ -820,11 +784,10 @@ if (!empty($errorInsert)) {
       var id = apply.getAttribute('data-target');
       var modal = document.getElementById('modalEdit' + id);
       var textEl = document.getElementById('ocrTextEdit' + id);
-      var data = parseProspekText(textEl ? textEl.value : '');
-      fillForm(modal, data, { force: true });
       var statusEl = document.getElementById('ocrStatusEdit' + id);
-      var filled = ['name_lengkap','no_ktp','pekerjaan'].filter(function(k){ return !!data[k]; });
-      setStatus(statusEl, filled.length ? ('Terisi: ' + filled.join(', ') + '. Periksa sebelum simpan.') : 'Nama/NIK/Pekerjaan belum terdeteksi jelas. Coba foto lebih dekat/terang lalu edit manual.', true);
+      var data = lastEditData[id] || {};
+      try { data = JSON.parse(textEl ? textEl.value : '{}'); } catch (e2) { /* pakai last */ }
+      applyDataToScope(modal, data || {}, statusEl);
       return;
     }
     var clear = e.target.closest('.ocr-clear-edit');
@@ -841,6 +804,7 @@ if (!empty($errorInsert)) {
       if (resultWrap2) resultWrap2.style.display = 'none';
       if (wrap2) wrap2.style.display = 'none';
       if (bar2) bar2.style.width = '0%';
+      delete lastEditData[id2];
       setStatus(statusEl2, '', false);
     }
   });
