@@ -130,13 +130,12 @@ if (!in_array($mime, $allowed, true)) {
 }
 
 $prompt = "Anda membaca foto KTP Indonesia. Ekstrak HANYA 3 field ini dan kembalikan JSON murni tanpa markdown: {\"nama_lengkap\":\"\",\"no_ktp\":\"\",\"pekerjaan\":\"\"}. "
-    . "Aturan KTP Indonesia: "
-    . "1. nama_lengkap = teks di bawah label 'Nama' (bisa 'Nama', 'NAMA', atau nama langsung di bagian kanan atas KTP tanpa prefix). "
+    . "Panduan KTP Indonesia: "
+    . "1. nama_lengkap = teks setelah label 'Nama' atau 'NAMA:' pada KTP. Nama selalu di bagian kanan atas, tepat setelah 'Nama :' atau 'NAMA :', sebelum 'Tempat, Tgl Lahir'. Ambil seluruh teks di baris tersebut. Jika labelnya hanya 'Nama' tanpa titik dua, ambil teks setelahnya. "
     . "2. no_ktp = NIK 16 digit angka (field 'NIK'); jika tidak yakin kosongkan. "
-    . "3. pekerjaan = teks di bawah label 'Pekerjaan' (bisa 'Pekerjaan', 'PEKERJAAN'). "
-    . "4. Jika salah satu field tidak terbaca dengan jelas, berikan nilai STRING KOSONG '' (koma dipisahkan). "
-    . "5. Jangan menebak data lain. Jangan menambah field lain. "
-    . "6. Kembalikan JSON hanya dengan 3 field: nama_lengkap, no_ktp, pekerjaan.";
+    . "3. pekerjaan = teks setelah label 'Pekerjaan' atau 'PEKERJAAN:' pada KTP. "
+    . "4. Jika salah satu field tidak terbaca jelas, berikan STRING KOSONG ''. "
+    . "5. Jangan menebak, jangan tambah field. Hanya 3 field: nama_lengkap, no_ktp, pekerjaan.";
 
 // Fallback model chain (urutan: utama -> alternatif stabil)
 // Jangan gunakan model deprecated (gemini-1.5-flash / gemini-1.5-pro) karena sudah tidak tersedia.
@@ -231,10 +230,10 @@ if (!is_array($parsed)) {
     exit;
 }
 
-$nama = trim((string)($parsed['nama_lengkap'] ?? $parsed['nama'] ?? ''));
-$nik = preg_replace('/\D+/', '', (string)($parsed['no_ktp'] ?? $parsed['nik'] ?? ''));
+$nama = trim((string)($parsed['nama_lengkap'] ?? $parsed['nama'] ?? $parsed['name'] ?? $parsed['nama_ktp'] ?? ''));
+$nik = preg_replace('/\D+/', '', (string)($parsed['no_ktp'] ?? $parsed['nik'] ?? $parsed['NIK'] ?? ''));
 if (strlen($nik) > 16) $nik = substr($nik, 0, 16);
-$pekerjaan = trim((string)($parsed['pekerjaan'] ?? ''));
+$pekerjaan = trim((string)($parsed['pekerjaan'] ?? $parsed['PEKERJAAN'] ?? ''));
 
 echo json_encode([
     'ok' => true,
