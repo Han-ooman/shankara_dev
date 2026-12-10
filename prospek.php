@@ -672,7 +672,7 @@ if (!empty($errorInsert)) {
 
   function applyDataToScope(scopeEl, data, statusEl) {
     var clean = {
-      name_lengkap: norm(data.name_lengkap || ''),
+      name_lengkap: norm(data.nama_lengkap || ''),
       no_ktp: digits(data.no_ktp || '').slice(0, 16),
       pekerjaan: norm(data.pekerjaan || '')
     };
@@ -707,7 +707,7 @@ if (!empty($errorInsert)) {
         var data = await runGeminiOcr(file, getCsrfToken(modal), function (p) { progressTambah.style.width = Math.max(10, p) + '%'; });
         lastTambahData = data;
         textTambah.value = JSON.stringify({
-          nama_lengkap: norm(data.name_lengkap || ''),
+          nama_lengkap: norm(data.nama_lengkap || ''),
           no_ktp: digits(data.no_ktp || '').slice(0,16),
           pekerjaan: norm(data.pekerjaan || '')
         }, null, 2);
@@ -765,7 +765,7 @@ if (!empty($errorInsert)) {
       var data = await runGeminiOcr(file, getCsrfToken(modal), function (p) { bar.style.width = Math.max(10, p) + '%'; });
       lastEditData[id] = data;
       textEl.value = JSON.stringify({
-        nama_lengkap: norm(data.name_lengkap || ''),
+        nama_lengkap: norm(data.nama_lengkap || ''),
         no_ktp: digits(data.no_ktp || '').slice(0,16),
         pekerjaan: norm(data.pekerjaan || '')
       }, null, 2);
