@@ -684,7 +684,7 @@ if (isset($_POST['restore_database'])) {
                                         'gemini-2.5-flash' => 'gemini-2.5-flash (Cepat, direkomendasikan)',
                                         'gemini-2.0-flash' => 'gemini-2.0-flash (Stabil)',
                                         'gemini-2.0-flash-lite' => 'gemini-2.0-flash-lite (Ringan)',
-                                        'gemini-1.5-flash-latest' => 'gemini-1.5-flash-latest (Legacy)',
+                                        'gemini-2.5-flash-lite' => 'gemini-2.5-flash-lite (Sangat ringan)',
                                     ];
                                     // Pastikan model tersimpan tetap muncul walau tidak ada di daftar default
                                     if ($curModel !== '' && !isset($modelOptions[$curModel])) {

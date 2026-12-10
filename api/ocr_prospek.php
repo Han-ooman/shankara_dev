@@ -135,8 +135,9 @@ $prompt = "Anda membaca foto KTP/identitas Indonesia. Ekstrak HANYA 3 field ini 
     . "Jangan menebak data lain. Jangan menambah field lain.";
 
 // Fallback model chain (urutan: utama -> alternatif stabil)
+// Jangan gunakan model deprecated (gemini-1.5-flash / gemini-1.5-pro) karena sudah tidak tersedia.
 $models = [$model];
-foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash-latest'] as $fallback) {
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
 $versions = ['v1beta', 'v1'];
