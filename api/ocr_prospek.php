@@ -28,7 +28,7 @@ if (!csrf_verify($_POST['csrf_token'] ?? '')) {
 // Konfigurasi B.AI (OpenAI-compatible)
 $apiKey = trim((string)(getenv('B_API_KEY') ?: ($_ENV['B_API_KEY'] ?? '')));
 $baseUrl = trim((string)(getenv('B_API_BASE_URL') ?: ($_ENV['B_API_BASE_URL'] ?? 'https://api.b.ai/v1')));
-$model = trim((string)(getenv('B_MODEL') ?: ($_ENV['B_MODEL'] ?? 'glm-5.3-flash')));
+$model = trim((string)(getenv('B_MODEL') ?: ($_ENV['B_MODEL'] ?? 'qwen3.8-flash')));
 $cfgLocal = dirname(__DIR__) . '/config/local.php';
 if (is_file($cfgLocal)) {
     include $cfgLocal;
@@ -125,8 +125,9 @@ $payload = [
 ];
 
 // Coba model fallback jika model utama gagal
+// Daftar model vision gratis B.AI (urutan: utama -> alternatif).
 $models = [$model];
-foreach (['glm-5.3-flash', 'deepseek-v4-flash-vision-exp', 'qwen3.8-flash', 'mimo-v2.5'] as $fallback) {
+foreach (['qwen3.8-flash', 'glm-5.3-flash', 'deepseek-v4-flash-vision-exp', 'hy3'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
 
