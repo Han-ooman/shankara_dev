@@ -661,36 +661,52 @@ if (isset($_POST['restore_database'])) {
                 <h6 class="fw-bold mb-2" style="color: var(--primary-blue);">Konfigurasi Gemini AI (Baca Foto KTP)</h6>
                 <p class="text-muted small mb-4">Atur API Key dan model Gemini yang digunakan untuk fitur "Baca Foto KTP" di menu Prospek. Foto tidak disimpan ke database.</p>
 
-                <form action="pengaturan.php" method="POST">
+                <form action="pengaturan.php" method="POST" id="formGemini">
                     <?= csrf_field() ?>
                     <div class="row g-3">
                         <div class="col-md-8">
                             <label class="form-label small fw-semibold">Gemini API Key</label>
-                            <input type="password" name="gemini_api_key" class="form-control form-control-custom" value="<?= htmlspecialchars(get_setting($koneksi, 'gemini_api_key', '')) ?>" placeholder="Masukkan API key Gemini (AIza...)">
+                            <div class="input-group">
+                                <input type="password" name="gemini_api_key" id="geminiApiKey" class="form-control form-control-custom" value="<?= htmlspecialchars(get_setting($koneksi, 'gemini_api_key', '')) ?>" placeholder="Masukkan API key Gemini (AIza...)">
+                                <button type="button" class="btn btn-outline-secondary" id="btnToggleGeminiKey" title="Tampilkan/sembunyikan">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
                             <div class="form-text small">Dapatkan API key di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Disimpan di database (pengaturan_sistem).</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Model Gemini</label>
-                            <select name="gemini_model" class="form-select form-control-custom">
-                                <?php
-                                $curModel = get_setting($koneksi, 'gemini_model', 'gemini-2.5-flash');
-                                $modelOptions = [
-                                    'gemini-2.5-flash' => 'gemini-2.5-flash (Cepat, direkomendasikan)',
-                                    'gemini-2.0-flash' => 'gemini-2.0-flash (Stabil)',
-                                    'gemini-2.0-flash-lite' => 'gemini-2.0-flash-lite (Ringan)',
-                                    'gemini-1.5-flash-latest' => 'gemini-1.5-flash-latest (Legacy)',
-                                ];
-                                foreach ($modelOptions as $val => $label):
-                                ?>
-                                    <option value="<?= htmlspecialchars($val) ?>" <?= $curModel === $val ? 'selected' : '' ?>><?= htmlspecialchars($label) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="form-text small">Model yang dipakai untuk membaca foto KTP.</div>
+                            <div class="d-flex gap-2">
+                                <select name="gemini_model" id="geminiModelSelect" class="form-select form-control-custom">
+                                    <?php
+                                    $curModel = get_setting($koneksi, 'gemini_model', 'gemini-2.5-flash');
+                                    $modelOptions = [
+                                        'gemini-2.5-flash' => 'gemini-2.5-flash (Cepat, direkomendasikan)',
+                                        'gemini-2.0-flash' => 'gemini-2.0-flash (Stabil)',
+                                        'gemini-2.0-flash-lite' => 'gemini-2.0-flash-lite (Ringan)',
+                                        'gemini-1.5-flash-latest' => 'gemini-1.5-flash-latest (Legacy)',
+                                    ];
+                                    // Pastikan model tersimpan tetap muncul walau tidak ada di daftar default
+                                    if ($curModel !== '' && !isset($modelOptions[$curModel])) {
+                                        $modelOptions = [$curModel => $curModel . ' (tersimpan)'] + $modelOptions;
+                                    }
+                                    foreach ($modelOptions as $val => $label):
+                                    ?>
+                                        <option value="<?= htmlspecialchars($val) ?>" <?= $curModel === $val ? 'selected' : '' ?>><?= htmlspecialchars($label) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" class="btn btn-outline-primary rounded-pill px-3" id="btnLoadGeminiModels" title="Muat model dari API key">
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                </button>
+                            </div>
+                            <div class="form-text small">Klik tombol refresh untuk memuat model yang tersedia sesuai API key.</div>
+                            <div id="geminiModelStatus" class="small mt-1 text-muted"></div>
                         </div>
                         <div class="col-12">
                             <div class="alert alert-info small rounded-4 mb-0">
                                 <i class="bi bi-info-circle me-1"></i>
                                 <strong>Catatan:</strong> Jika API key/model juga diset via environment variable (<code>GEMINI_API_KEY</code>, <code>GEMINI_MODEL</code>), nilai dari halaman ini akan diprioritaskan.
+                                Model yang ditampilkan saat "Muat" adalah model Gemini yang mendukung <code>generateContent</code> untuk API key tersebut.
                             </div>
                         </div>
                         <div class="col-12 text-end mt-2">
@@ -809,5 +825,91 @@ function switchTab(btnElement, tabId) {
 </script>
     <script src="assets/js/idle.js"></script>
     <script src="assets/js/app.js"></script>
+<script>
+(function() {
+  var btnLoad = document.getElementById('btnLoadGeminiModels');
+  var modelSelect = document.getElementById('geminiModelSelect');
+  var modelStatus = document.getElementById('geminiModelStatus');
+  var apiKeyInput = document.getElementById('geminiApiKey');
+
+  if (!btnLoad || !modelSelect || !modelStatus) return;
+
+  function showStatus(msg, isError) {
+    modelStatus.style.display = 'block';
+    modelStatus.innerHTML = '<i class="bi ' + (isError ? 'exclamation-triangle-fill text-danger' : 'info-circle text-primary') + ' me-1></i>' + msg;
+    modelStatus.style.color = isError ? 'var(--danger)' : 'var(--primary)';
+  }
+
+  function clearStatus() {
+    modelStatus.style.display = 'none';
+    modelStatus.innerHTML = '';
+  }
+
+  btnLoad.addEventListener('click', function() {
+    var key = apiKeyInput.value.trim();
+    if (!key) {
+      showStatus('Silakan masukkan API key terlebih dahulu.', true);
+      return;
+    }
+    clearStatus();
+    showStatus('Mengambil daftar model dari Gemini API...', false);
+
+    fetch('api/gemini_models.php', {
+      method: 'POST',
+      body: new FormData(document.getElementById('formGemini')),
+      credentials: 'same-origin'
+    })
+    .then(function(res) {
+      if (!res.ok) return res.json().then(function(j) { throw new Error(j.error || 'Gagal'); });
+      return res.json();
+    })
+    .then(function(data) {
+      if (!data.ok) {
+        showStatus(data.error || 'Gagal memuat model.', true);
+        return;
+      }
+      var models = data.models || [];
+      clearStatus();
+
+      // Build the select options
+      var currentVal = modelSelect.value;
+      modelSelect.innerHTML = '';
+
+      // Always add "Custom" at the top
+      var optCustom = document.createElement('option');
+      optCustom.value = '';
+      optCustom.textContent = '(Pilih model manual)';
+      optCustom.disabled = true;
+      modelSelect.appendChild(optCustom);
+
+      models.forEach(function(m) {
+        var opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.displayName + ' (v' + m.version + ')';
+        if (m.id === currentVal) opt.selected = true;
+        modelSelect.appendChild(opt);
+      });
+
+      // Add "Custom model" at the end
+      var optManual = document.createElement('option');
+      optManual.value = '';
+      optManual.textContent = '(Model manual)';
+      optManual.disabled = true;
+      modelSelect.appendChild(optManual);
+
+      showStatus('Berhasil memuat ' + models.length + ' model.', false);
+    })
+    .catch(function(err) {
+      clearStatus();
+      showStatus('Gagal: ' + (err && err.message ? err.message : err), true);
+    });
+  });
+
+  // Set initial status based on whether there's a key
+  if (apiKeyInput.value.trim()) {
+    showStatus('API key terdeteksi. Klik "Muat model" untuk melihat model yang tersedia.', false);
+  }
+})();
+</script>
 </body>
 </html>

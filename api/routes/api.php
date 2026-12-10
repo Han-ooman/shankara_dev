@@ -114,6 +114,7 @@ $routes['DELETE']['/pembangunan/{id:\d+}'] = ['PembangunanController', 'destroy'
 // Pengaturan (Akun & Sistem)
 $routes['GET']['/pengaturan'] = ['PengaturanController', 'getSettings'];
 $routes['PUT']['/pengaturan'] = ['PengaturanController', 'updateSettings'];
+$routes['GET']['/ocr/models'] = ['PengaturanController', 'listGeminiModels'];
 $routes['GET']['/pengaturan/users'] = ['PengaturanController', 'indexUsers'];
 $routes['GET']['/pengaturan/users/roles'] = ['PengaturanController', 'roleOptions'];
 $routes['GET']['/pengaturan/users/{id:\d+}'] = ['PengaturanController', 'showUser'];
