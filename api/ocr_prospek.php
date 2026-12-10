@@ -129,10 +129,12 @@ if (!in_array($mime, $allowed, true)) {
     exit;
 }
 
-$prompt = "Anda membaca foto KTP/identitas Indonesia. Ekstrak HANYA 3 field ini dan kembalikan JSON murni tanpa markdown: {\"nama_lengkap\":\"\",\"no_ktp\":\"\",\"pekerjaan\":\"\"}. "
-    . "Aturan: no_ktp harus 16 digit angka (NIK) jika terlihat; jika tidak yakin kosongkan. "
-    . "nama_lengkap adalah nama pemilik KTP. pekerjaan adalah pekerjaan pada KTP. "
-    . "Jangan menebak data lain. Jangan menambah field lain.";
+$prompt = "Anda membaca foto KTP Indonesia. Ekstrak HANYA 3 field ini dan kembalikan JSON murni tanpa markdown: {\"nama_lengkap\":\"\",\"no_ktp\":\"\",\"pekerjaan\":\"\"}. "
+    . "Aturan: "
+    . "nama_lengkap = ambil dari field berlabel 'Nama' pada KTP (bukan 'Nama Lengkap'). "
+    . "no_ktp = NIK 16 digit angka (field 'NIK'); jika tidak yakin kosongkan. "
+    . "pekerjaan = ambil dari field 'Pekerjaan' pada KTP. "
+    . "Jangan menebak data lain. Jangan menambah field lain. Jika tidak terbaca, isi string kosong.";
 
 // Fallback model chain (urutan: utama -> alternatif stabil)
 // Jangan gunakan model deprecated (gemini-1.5-flash / gemini-1.5-pro) karena sudah tidak tersedia.
