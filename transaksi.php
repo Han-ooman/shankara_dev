@@ -216,6 +216,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_transaksi'])) {
                     <button type="button" class="btn btn-sm btn-success rounded-pill px-3" id="btnExportExcelTransaksi">
                         <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
                     </button>
+                    <button type="button" class="btn btn-sm btn-danger rounded-pill px-3" id="btnExportPdfTransaksi">
+                        <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnResetFilter">
                         <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Semua Filter
                     </button>
@@ -778,51 +781,27 @@ document.addEventListener('DOMContentLoaded', function () {
     applyFilters();
 
     // ==========================================
-    // EXPORT EXCEL
+    // EXPORT EXCEL & PDF (membawa filter aktif f0..f6)
     // ==========================================
+    function qsFilterTransaksi() {
+        const params = new URLSearchParams();
+        filters.forEach(el => {
+            const val = el.value.trim();
+            if (val) params.set('f' + el.dataset.col, val);
+        });
+        const s = params.toString();
+        return s ? ('?' + s) : '';
+    }
     const btnExportExcel = document.getElementById('btnExportExcelTransaksi');
     if (btnExportExcel) {
         btnExportExcel.addEventListener('click', () => {
-            // Collect visible rows
-            const visibleRows = rows.filter(r => r.style.display !== 'none');
-            
-            // Build CSV content
-            let csv = 'Tgl Booking,Nama Konsumen,Cluster,Unit Rumah,Skema Bayar,Status Konsumen,Tgl Akad\n';
-            
-            visibleRows.forEach(row => {
-                const cells = row.querySelectorAll('td');
-                if (cells.length >= 7) {
-                    // Clean text content (remove HTML tags)
-                    const getText = (cell) => {
-                        const temp = document.createElement('div');
-                        temp.innerHTML = cell.innerHTML;
-                        return temp.textContent.trim().replace(/"/g, '""');
-                    };
-                    
-                    const vals = [
-                        getText(cells[0]), // Tgl Booking
-                        getText(cells[1]), // Nama Konsumen
-                        getText(cells[2]), // Cluster
-                        getText(cells[3]), // Unit Rumah
-                        getText(cells[4]), // Skema Bayar
-                        getText(cells[5]), // Status Konsumen
-                        getText(cells[6])  // Tgl Akad
-                    ];
-                    
-                    csv += '"' + vals.join('","') + '"\n';
-                }
-            });
-            
-            // Download
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', 'transaksi_' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '.csv');
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            window.location.href = 'print/export_transaksi.php' + qsFilterTransaksi();
+        });
+    }
+    const btnExportPdf = document.getElementById('btnExportPdfTransaksi');
+    if (btnExportPdf) {
+        btnExportPdf.addEventListener('click', () => {
+            window.open('print/cetak_transaksi.php' + qsFilterTransaksi(), '_blank');
         });
     }
 });
