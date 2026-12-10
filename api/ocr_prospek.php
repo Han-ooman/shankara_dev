@@ -131,11 +131,11 @@ if (!in_array($mime, $allowed, true)) {
 
 $prompt = "Anda membaca foto KTP Indonesia. Ekstrak HANYA 3 field ini dan kembalikan JSON murni tanpa markdown: {\"nama_lengkap\":\"\",\"no_ktp\":\"\",\"pekerjaan\":\"\"}. "
     . "Panduan KTP Indonesia: "
-    . "1. nama_lengkap = teks setelah label 'Nama' atau 'NAMA:' pada KTP. Nama selalu di bagian kanan atas, tepat setelah 'Nama :' atau 'NAMA :', sebelum 'Tempat, Tgl Lahir'. Ambil seluruh teks di baris tersebut. Jika labelnya hanya 'Nama' tanpa titik dua, ambil teks setelahnya. "
+    . "1. nama_lengkap = TEKS yang ada di samping/bawah label 'Nama' atau 'NAMA' pada KTP. Nama selalu di bagian kanan atas, tepat setelah 'Nama :' atau 'NAMA :', sebelum baris 'Tempat/Tgl Lahir'. AMBIL SEMUA TEKS di baris nama tersebut. WAJIB diisi jika terlihat. "
     . "2. no_ktp = NIK 16 digit angka (field 'NIK'); jika tidak yakin kosongkan. "
     . "3. pekerjaan = teks setelah label 'Pekerjaan' atau 'PEKERJAAN:' pada KTP. "
     . "4. Jika salah satu field tidak terbaca jelas, berikan STRING KOSONG ''. "
-    . "5. Jangan menebak, jangan tambah field. Hanya 3 field: nama_lengkap, no_ktp, pekerjaan.";
+    . "5. JANGAN menebak data lain. JANGAN menambah field. Hanya 3 field: nama_lengkap, no_ktp, pekerjaan.";
 
 // Fallback model chain (urutan: utama -> alternatif stabil)
 // Jangan gunakan model deprecated (gemini-1.5-flash / gemini-1.5-pro) karena sudah tidak tersedia.
