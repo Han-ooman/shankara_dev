@@ -188,6 +188,19 @@ if (isset($_POST['simpan_penomoran'])) {
     $pesan_sukses = "Format penomoran berhasil disimpan!";
 }
 
+// 5.5 HANDLER: GEMINI AI OCR SETTINGS
+if (isset($_POST['simpan_gemini'])) {
+    $data = [
+        'gemini_api_key' => sdb_real_escape_string($koneksi, trim($_POST['gemini_api_key'] ?? '')),
+        'gemini_model'   => sdb_real_escape_string($koneksi, trim($_POST['gemini_model'] ?? 'gemini-2.5-flash'))
+    ];
+    foreach ($data as $kunci => $nilai) {
+        sdb_query($koneksi, "INSERT INTO pengaturan_sistem (kunci, nilai) VALUES ('$kunci', '$nilai') 
+                                ON DUPLICATE KEY UPDATE nilai='$nilai'");
+    }
+    $pesan_sukses = "Pengaturan Gemini AI berhasil disimpan!";
+}
+
 // 6. HANDLER: BACKUP & RESTORE DATABASE (PostgreSQL compatible)
 if (isset($_POST['download_backup'])) {
     // Reuse backup.php logic
@@ -378,6 +391,7 @@ if (isset($_POST['restore_database'])) {
             <button type="button" class="tab-btn" onclick="switchTab(this, 'tab-user')"><i class="bi bi-people me-2"></i>Manajemen User</button>
             <button type="button" class="tab-btn" onclick="switchTab(this, 'tab-master')"><i class="bi bi-sliders me-2"></i>Master Data</button>
             <button type="button" class="tab-btn" onclick="switchTab(this, 'tab-keuangan')"><i class="bi bi-cash-stack me-2"></i>Penomoran & Keuangan</button>
+            <button type="button" class="tab-btn" onclick="switchTab(this, 'tab-gemini')"><i class="bi bi-robot me-2"></i>Gemini AI OCR</button>
             <button type="button" class="tab-btn" onclick="switchTab(this, 'tab-database')"><i class="bi bi-database me-2"></i>Backup & Restore</button>
         </div>
 
@@ -642,7 +656,53 @@ if (isset($_POST['restore_database'])) {
                 </form>
             </div>
 
-            <!-- TAB 5: BACKUP & RESTORE DATABASE -->
+            <!-- TAB 5: GEMINI AI OCR -->
+            <div id="tab-gemini" class="tab-pane-custom">
+                <h6 class="fw-bold mb-2" style="color: var(--primary-blue);">Konfigurasi Gemini AI (Baca Foto KTP)</h6>
+                <p class="text-muted small mb-4">Atur API Key dan model Gemini yang digunakan untuk fitur "Baca Foto KTP" di menu Prospek. Foto tidak disimpan ke database.</p>
+
+                <form action="pengaturan.php" method="POST">
+                    <?= csrf_field() ?>
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Gemini API Key</label>
+                            <input type="password" name="gemini_api_key" class="form-control form-control-custom" value="<?= htmlspecialchars(get_setting($koneksi, 'gemini_api_key', '')) ?>" placeholder="Masukkan API key Gemini (AIza...)">
+                            <div class="form-text small">Dapatkan API key di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Disimpan di database (pengaturan_sistem).</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Model Gemini</label>
+                            <select name="gemini_model" class="form-select form-control-custom">
+                                <?php
+                                $curModel = get_setting($koneksi, 'gemini_model', 'gemini-2.5-flash');
+                                $modelOptions = [
+                                    'gemini-2.5-flash' => 'gemini-2.5-flash (Cepat, direkomendasikan)',
+                                    'gemini-2.0-flash' => 'gemini-2.0-flash (Stabil)',
+                                    'gemini-2.0-flash-lite' => 'gemini-2.0-flash-lite (Ringan)',
+                                    'gemini-1.5-flash-latest' => 'gemini-1.5-flash-latest (Legacy)',
+                                ];
+                                foreach ($modelOptions as $val => $label):
+                                ?>
+                                    <option value="<?= htmlspecialchars($val) ?>" <?= $curModel === $val ? 'selected' : '' ?>><?= htmlspecialchars($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text small">Model yang dipakai untuk membaca foto KTP.</div>
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-info small rounded-4 mb-0">
+                                <i class="bi bi-info-circle me-1"></i>
+                                <strong>Catatan:</strong> Jika API key/model juga diset via environment variable (<code>GEMINI_API_KEY</code>, <code>GEMINI_MODEL</code>), nilai dari halaman ini akan diprioritaskan.
+                            </div>
+                        </div>
+                        <div class="col-12 text-end mt-2">
+                            <button type="submit" name="simpan_gemini" class="btn text-white rounded-pill px-4" style="background-color: var(--primary-blue);">
+                                <i class="bi bi-save me-1"></i> Simpan Pengaturan Gemini
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- TAB 6: BACKUP & RESTORE DATABASE -->
             <div id="tab-database" class="tab-pane-custom">
                 <h6 class="fw-bold mb-2" style="color: var(--primary-blue);">Pemeliharaan & Keamanan Database</h6>
                 <p class="text-muted small mb-4">Lakukan backup database secara rutin untuk mengamankan data transaksi, unit, dan konsumen Shankara Dev.</p>

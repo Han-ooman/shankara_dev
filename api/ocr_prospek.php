@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/security.php'; // session handler + hardening
+require_once __DIR__ . '/../includes/koneksi.php'; // DB connection for settings
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
@@ -25,20 +26,54 @@ if (!csrf_verify($_POST['csrf_token'] ?? '')) {
     exit;
 }
 
-// Konfigurasi B.AI (OpenAI-compatible)
-$apiKey = trim((string)(getenv('B_API_KEY') ?: ($_ENV['B_API_KEY'] ?? '')));
-$baseUrl = trim((string)(getenv('B_API_BASE_URL') ?: ($_ENV['B_API_BASE_URL'] ?? 'https://api.b.ai/v1')));
-$model = trim((string)(getenv('B_MODEL') ?: ($_ENV['B_MODEL'] ?? 'qwen3.8-flash')));
-$cfgLocal = dirname(__DIR__) . '/config/local.php';
-if (is_file($cfgLocal)) {
-    include $cfgLocal;
-    if ($apiKey === '' && isset($CONFIG_B_API_KEY)) $apiKey = trim((string)$CONFIG_B_API_KEY);
-    if ($model === '' && isset($CONFIG_B_MODEL)) $model = trim((string)$CONFIG_B_MODEL);
-    if ($baseUrl === '' && isset($CONFIG_B_API_BASE_URL)) $baseUrl = trim((string)$CONFIG_B_API_BASE_URL);
+/**
+ * Ambil pengaturan Gemini dari database (pengaturan_sistem), fallback ke env vars.
+ * Priority: DB > ENV > default
+ */
+function getGeminiConfig($koneksi): array {
+    $apiKey = '';
+    $model = '';
+
+    // 1. Baca dari database (pengaturan_sistem)
+    if ($koneksi instanceof sdb || ($koneksi !== null && method_exists($koneksi, 'query'))) {
+        $q = $koneksi->query("SELECT kunci, nilai FROM pengaturan_sistem WHERE kunci IN ('gemini_api_key', 'gemini_model')");
+        if ($q) {
+            while ($r = $q->fetch_assoc()) {
+                if ($r['kunci'] === 'gemini_api_key') $apiKey = trim((string)$r['nilai']);
+                if ($r['kunci'] === 'gemini_model') $model = trim((string)$r['nilai']);
+            }
+        }
+    }
+
+    // 2. Fallback ke environment variables
+    if ($apiKey === '') {
+        $apiKey = trim((string)(getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '')));
+    }
+    if ($model === '') {
+        $model = trim((string)(getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? '')));
+    }
+
+    // 3. Fallback ke config/local.php (gitignored)
+    $cfgLocal = dirname(__DIR__) . '/config/local.php';
+    if (is_file($cfgLocal)) {
+        include $cfgLocal;
+        if ($apiKey === '' && isset($CONFIG_GEMINI_API_KEY)) $apiKey = trim((string)$CONFIG_GEMINI_API_KEY);
+        if ($model === '' && isset($CONFIG_GEMINI_MODEL)) $model = trim((string)$CONFIG_GEMINI_MODEL);
+    }
+
+    // 4. Default model
+    if ($model === '') $model = 'gemini-2.5-flash';
+
+    return ['apiKey' => $apiKey, 'model' => $model];
 }
+
+$cfg = getGeminiConfig($koneksi);
+$apiKey = $cfg['apiKey'];
+$model = $cfg['model'];
+
 if ($apiKey === '') {
     http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => 'B_API_KEY belum diatur di server (env Vercel / config/local.php). Daftar gratis di https://chat.b.ai.']);
+    echo json_encode(['ok' => false, 'error' => 'GEMINI_API_KEY belum diatur. Set via halaman Pengaturan > tab "Gemini AI OCR" atau env Vercel / config/local.php.']);
     exit;
 }
 
@@ -99,92 +134,80 @@ $prompt = "Anda membaca foto KTP/identitas Indonesia. Ekstrak HANYA 3 field ini 
     . "nama_lengkap adalah nama pemilik KTP. pekerjaan adalah pekerjaan pada KTP. "
     . "Jangan menebak data lain. Jangan menambah field lain.";
 
-$base64Image = 'data:' . $mime . ';base64,' . base64_encode($bin);
-
-$payload = [
-    'model' => $model,
-    'messages' => [
-        [
-            'role' => 'user',
-            'content' => [
-                [
-                    'type' => 'text',
-                    'text' => $prompt
-                ],
-                [
-                    'type' => 'image_url',
-                    'image_url' => [
-                        'url' => $base64Image
-                    ]
-                ]
-            ]
-        ]
-    ],
-    'temperature' => 0.1,
-    'response_format' => ['type' => 'json_object']
-];
-
-// Coba model fallback jika model utama gagal
-// Daftar model vision gratis B.AI (urutan: utama -> alternatif).
+// Fallback model chain (urutan: utama -> alternatif stabil)
 $models = [$model];
-foreach (['qwen3.8-flash', 'glm-5.3-flash', 'deepseek-v4-flash-vision-exp', 'hy3'] as $fallback) {
+foreach (['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash-latest'] as $fallback) {
     if (!in_array($fallback, $models, true)) $models[] = $fallback;
 }
+$versions = ['v1beta', 'v1'];
+
+$payload = [
+    'contents' => [[
+        'role' => 'user',
+        'parts' => [
+            ['text' => $prompt],
+            ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode($bin)]],
+        ]
+    ]],
+    'generationConfig' => [
+        'temperature' => 0.1,
+        'responseMimeType' => 'application/json'
+    ]
+];
 
 $json = null;
 $lastError = '';
 $tried = [];
-$url = rtrim($baseUrl, '/') . '/chat/completions';
+$body = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
-foreach ($models as $tryModel) {
-    $tried[] = $tryModel;
-    $payload['model'] = $tryModel;
-    $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+foreach ($versions as $ver) {
+    foreach ($models as $tryModel) {
+        $tried[] = $ver . '/' . $tryModel;
+        $url = 'https://generativelanguage.googleapis.com/' . $ver . '/models/' . rawurlencode($tryModel) . ':generateContent?key=' . rawurlencode($apiKey);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_TIMEOUT => 45,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
 
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey
-        ],
-        CURLOPT_POSTFIELDS => $body,
-        CURLOPT_TIMEOUT => 45,
-    ]);
-    $resp = curl_exec($ch);
-    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlErr = curl_error($ch);
-    curl_close($ch);
-
-    if ($resp === false) {
-        $lastError = 'Gagal menghubungi B.AI API: ' . $curlErr;
-        continue;
+        if ($resp === false) {
+            $lastError = 'Gagal menghubungi Gemini: ' . $curlErr;
+            continue;
+        }
+        $decoded = json_decode($resp, true);
+        if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded)) {
+            $json = $decoded;
+            break 2;
+        }
+        $msg = $decoded['error']['message'] ?? ('HTTP ' . $httpCode);
+        $lastError = 'Gemini error (' . $ver . '/' . $tryModel . '): ' . $msg;
+        // API key invalid / kuota habis: tidak perlu coba model lain
+        if ($httpCode === 400 && stripos($msg, 'API key') !== false) break 2;
+        if ($httpCode === 429) break 2;
     }
-    $decoded = json_decode($resp, true);
-    if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded)) {
-        $json = $decoded;
-        break;
-    }
-    $msg = $decoded['error']['message'] ?? ('HTTP ' . $httpCode);
-    $lastError = 'B.AI error (' . $tryModel . '): ' . $msg;
-    if ($httpCode === 401 || $httpCode === 403) break; // API Key invalid
 }
 
 if (!is_array($json)) {
     http_response_code(502);
     echo json_encode([
         'ok' => false,
-        'error' => $lastError ?: 'B.AI API tidak merespons.',
+        'error' => $lastError ?: 'Gemini tidak merespons.',
         'tried' => $tried,
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$text = $json['choices'][0]['message']['content'] ?? '';
+$text = $json['candidates'][0]['content']['parts'][0]['text'] ?? '';
 if (!is_string($text) || trim($text) === '') {
     http_response_code(502);
-    echo json_encode(['ok' => false, 'error' => 'B.AI API tidak mengembalikan hasil teks.']);
+    echo json_encode(['ok' => false, 'error' => 'Gemini tidak mengembalikan hasil teks.']);
     exit;
 }
 
@@ -199,7 +222,7 @@ if (!is_array($parsed)) {
 }
 if (!is_array($parsed)) {
     http_response_code(502);
-    echo json_encode(['ok' => false, 'error' => 'Hasil B.AI tidak bisa diparse sebagai JSON.', 'raw' => $text]);
+    echo json_encode(['ok' => false, 'error' => 'Hasil Gemini tidak bisa diparse sebagai JSON.', 'raw' => $text]);
     exit;
 }
 
