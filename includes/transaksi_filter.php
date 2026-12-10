@@ -151,7 +151,7 @@ if (!function_exists('transaksi_get_filters')) {
 
     function transaksi_xlsx_escape($value)
     {
-        $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\xFFFE\xFFFF]/u', '', (string) $value) ?? (string) $value;
+        $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]/u', '', (string) $value) ?? (string) $value;
         return htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8');
     }
 
