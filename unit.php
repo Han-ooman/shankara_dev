@@ -172,6 +172,63 @@ $filter_tipe    = isset($_GET['tipe']) ? sdb_real_escape_string($koneksi, $_GET[
             background-color: #172554;
             color: #ffffff;
         }
+
+        /* --- LISTRIK ICON ANIMASI ---
+           Semua unit di tabel menampilkan ikon listrik dengan animasi pulsing/menyala.
+           Klasik 'listrik-badge' + kelas animasi khusus per status.
+        */
+        .listrik-badge {
+            font-size: 0.7rem;
+            padding: 2px 6px 2px 6px;
+            white-space: nowrap;
+        }
+        .listrik-badge .bi {
+            font-size: 1rem;
+            vertical-align: middle;
+        }
+        .listrik-badge.animate-pulse .bi {
+            animation: electricPulse 1.5s infinite ease-in-out;
+        }
+        .listrik-badge.animate-clock .bi {
+            animation: electricClock 2s infinite ease-in-out;
+        }
+        .listrik-badge.animate-zap .bi {
+            animation: electricZap 1.5s infinite;
+        }
+        .listrik-badge.animate-glow .bi {
+            animation: electricGlow 2s infinite ease-in-out;
+        }
+
+        @keyframes electricPulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px currentColor; }
+            50% { transform: scale(1.25); box-shadow: 0 0 12px currentColor; }
+        }
+        @keyframes electricClock {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(360deg) scale(1); }
+        }
+        @keyframes electricZap {
+            0% { opacity: 1; transform: scale(1) rotate(0deg); }
+            50% { opacity: 0.7; transform: scale(1.2) rotate(-5deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0deg); }
+        }
+        @keyframes electricGlow {
+            0%, 100% { box-shadow: 0 0 5px currentColor; }
+            50% { box-shadow: 0 0 20px currentColor, 0 0 30px currentColor; }
+        }
+
+        /* Applied via classes: animate-pulse, animate-clock, animate-zap, animate-glow */
+        .listrik-badge.badge-secondary      { animation-name: electricPulse; }    /* default: pulse */
+        .listrik-badge.badge-info           { animation-name: electricClock; }    /* Menunggu Survey */
+        .listrik-badge.badge-warning        { animation-name: electricZap; }      /* Proses Pemasangan */
+        .listrik-badge.badge-success        { animation-name: electricGlow; }     /* Terpasang */
+        .listrik-badge.badge-danger         { animation-name: electricPulse; }    /* Batal also pulse */
+
+        /* Hover effect: icons besar saat hover row */
+        tbody tr:hover .listrik-badge .bi {
+            transform: scale(1.3);
+            transition: transform 0.15s ease;
+        }
     </style>
 </head>
 <body>
@@ -276,15 +333,18 @@ $filter_tipe    = isset($_GET['tipe']) ? sdb_real_escape_string($koneksi, $_GET[
                             <th>Luas Bangunan</th>
                             <th>Harga (Rp)</th>
                             <th>Status Unit</th>
+                            <th>Status Listrik</th>
                             <th class="text-center">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php
                         // CONSTRUCT QUERY WITH FILTERS
-                        $query = "SELECT r.*, c.cluster_name 
+                        $query = "SELECT r.*, c.cluster_name,
+                                         COALESCE(s.status_listrik, 'Belum Terpasang') as status_listrik
                                   FROM data_rumah r 
-                                  LEFT JOIN data_cluster c ON r.id_cluster = c.id_cluster 
+                                  LEFT JOIN data_cluster c ON r.id_cluster = c.id_cluster
+                                  LEFT JOIN data_status_listrik s ON r.id_rumah = s.id_rumah
                                   WHERE 1=1";
 
                         if (!empty($filter_keyword)) {
@@ -308,11 +368,36 @@ $filter_tipe    = isset($_GET['tipe']) ? sdb_real_escape_string($koneksi, $_GET[
 
                         $query .= " ORDER BY c.cluster_name ASC, r.no_blok ASC";
                         $result = sdb_query($koneksi, $query);
+                        // Fallback jika tabel status_listrik belum ada
+                        if (!$result) {
+                            $query = "SELECT r.*, c.cluster_name, 'Belum Terpasang' as status_listrik
+                                      FROM data_rumah r 
+                                      LEFT JOIN data_cluster c ON r.id_cluster = c.id_cluster 
+                                      WHERE 1=1";
+                            if (!empty($filter_keyword)) {
+                                $query .= " AND (r.no_blok LIKE '%$filter_keyword%' OR r.tipe_rumah LIKE '%$filter_keyword%' OR r.no_shm LIKE '%$filter_keyword%' OR c.cluster_name LIKE '%$filter_keyword%')";
+                            }
+                            if (!empty($filter_cluster)) { $query .= " AND r.id_cluster = '$filter_cluster'"; }
+                            if (!empty($filter_status)) { $query .= " AND UPPER(r.status_unit) = '$filter_status'"; }
+                            if (!empty($filter_tipe)) { $query .= " AND r.tipe_rumah = '$filter_tipe'"; }
+                            $query .= " ORDER BY c.cluster_name ASC, r.no_blok ASC";
+                            $result = sdb_query($koneksi, $query);
+                        }
+
+                        $listrikBadgeMap = [
+                            'Belum Terpasang'   => ['bg' => 'bg-secondary', 'icon' => 'bi-lightning-charge', 'anim' => ''],
+                            'Menunggu Survey'   => ['bg' => 'bg-info text-dark', 'icon' => 'bi-clock-history', 'anim' => 'electric-bolt'],
+                            'Proses Pemasangan' => ['bg' => 'bg-warning text-dark', 'icon' => 'bi-gear-wide-connected', 'anim' => 'electric-zap'],
+                            'Terpasang'         => ['bg' => 'bg-success', 'icon' => 'bi-lightning-fill', 'anim' => 'electric-glow'],
+                            'Batal'             => ['bg' => 'bg-danger', 'icon' => 'bi-x-circle', 'anim' => ''],
+                        ];
 
                         if ($result && sdb_num_rows($result) > 0) {
                             while ($row = sdb_fetch_assoc($result)) {
                                 $statusRaw = $row['status_unit'] ?? 'TERSEDIA';
                                 $status = strtoupper(trim($statusRaw));
+                                $statusListrik = $row['status_listrik'] ?? 'Belum Terpasang';
+                                $lMap = $listrikBadgeMap[$statusListrik] ?? $listrikBadgeMap['Belum Terpasang'];
 
                                 if ($status === 'TERJUAL') {
                                     $badge = 'bg-danger text-white';
@@ -337,6 +422,14 @@ $filter_tipe    = isset($_GET['tipe']) ? sdb_real_escape_string($koneksi, $_GET[
                             </td>
                             <td class="fw-semibold">Rp <?= number_format($row['harga_jual'] ?? 0, 0, ',', '.') ?></td>
                             <td><span class="badge <?= $badge ?> px-3 py-1 rounded-2"><?= htmlspecialchars($status) ?></span></td>
+                            <td>
+                                <a href="status_listrik.php?keyword=<?= urlencode($row['no_blok']) ?>" class="text-decoration-none" title="Lihat detail status listrik">
+                                    <span class="badge <?= $lMap['bg'] ?> px-2 py-1 rounded-2 d-inline-flex align-items-center gap-1 listrik-badge <?= $lMap['anim'] ?>">
+                                        <i class="bi <?= $lMap['icon'] ?>"></i>
+                                        <span class="d-none d-md-inline"><?= htmlspecialchars($statusListrik) ?></span>
+                                    </span>
+                                </a>
+                            </td>
                             <td class="text-center">
                                 <button class="btn btn-sm btn-link text-warning p-0 me-2" data-bs-toggle="modal" data-bs-target="#modalEditUnit<?= $row['id_rumah'] ?>">
                                     <i class="bi bi-pencil-square fs-6"></i>

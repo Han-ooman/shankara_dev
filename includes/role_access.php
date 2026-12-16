@@ -29,6 +29,7 @@ if (!function_exists('role_peta_halaman')) {
             'pemberkasan.php'        => ['Super Admin', 'Admin Pemberkasan'],
             'status_kpr.php'         => ['Super Admin', 'Admin Pemberkasan', 'Direktur'],
             'pembangunan.php'        => ['Super Admin', 'Pengawas Lapangan'],
+            'status_listrik.php'     => ['Super Admin', 'Pengawas Lapangan', 'Direktur'],
             'laporan_pembangunan.php'=> ['Super Admin', 'Pengawas Lapangan'],
             'serah_terima.php'       => ['Super Admin', 'Pengawas Lapangan', 'Direktur'],
             'penyaluran_bak_air.php' => ['Super Admin', 'Pengawas Lapangan', 'Admin Pemberkasan'],

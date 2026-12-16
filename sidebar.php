@@ -51,6 +51,11 @@ role_guard();
             <i class="bi bi-house-door"></i> Data Unit
         </a>
         <?php endif; ?>
+        <?php if (role_menu_izin($__role, 'status_listrik.php')): ?>
+        <a href="status_listrik.php" class="nav-link-custom <?= $currentPage === 'status_listrik.php' ? 'active' : '' ?>">
+            <i class="bi bi-lightning-charge"></i> Status Listrik
+        </a>
+        <?php endif; ?>
         <?php if (role_menu_izin($__role, 'tipe_rumah.php')): ?>
         <a href="tipe_rumah.php" class="nav-link-custom <?= $currentPage === 'tipe_rumah.php' ? 'active' : '' ?>"><i class="bi bi-houses"></i> Tipe Rumah & Paket</a>
         <?php endif; ?>
