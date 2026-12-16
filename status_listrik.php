@@ -273,19 +273,19 @@ function getStatusListrik($koneksi, $id_rumah) {
 <body>
     <?php include "sidebar.php"; ?>
     <div class="main-content">
-        <header class="topbar">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <h1 class="h4 mb-0 fw-bold text-dark">Status Pemasangan Listrik</h1>
-                    <p class="text-muted small mb-0">Kelola status pemasangan listrik PLN per unit rumah</p>
+        <div class="container-xxl px-4 py-3">
+            <header class="topbar mb-4">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                    <div class="flex-shrink-1 min-width-0">
+                        <h1 class="h5 mb-1 fw-bold text-dark" style="max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Status Pemasangan Listrik</h1>
+                        <p class="text-muted small mb-0">Kelola status pemasangan listrik PLN per unit rumah</p>
+                    </div>
+                    <button class="btn btn-primary rounded-pill px-3 flex-shrink-0" data-bs-toggle="modal" data-bs-target="#modalBulkEdit" type="button">
+                        <i class="bi bi-lightning-charge me-1"></i> Edit Massal
+                    </button>
                 </div>
-                <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalBulkEdit" type="button">
-                    <i class="bi bi-lightning-charge me-2"></i> Edit Massal
-                </button>
-            </div>
-        </header>
+            </header>
 
-        <div class="page-content">
             <div class="content-card mb-4">
                 <div class="card-body p-4">
                     <form method="GET" class="row g-3 align-items-end">
