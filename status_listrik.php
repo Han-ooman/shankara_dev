@@ -17,6 +17,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
     die("Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.");
 }
 
+// Mencegah browser caching halaman ini agar data selalu refresh dari server
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: Wed, 11 Jan 1984 05:00:00 GMT");
+
+// Auto-create table jika belum ada (jalan sekali di pertama kali akses)
+sdb_query($koneksi, "CREATE TABLE IF NOT EXISTS data_status_listrik (
+    id_status SERIAL PRIMARY KEY,
+    id_rumah INT NOT NULL,
+    status_listrik VARCHAR(30) DEFAULT 'Belum Terpasang',
+    tanggal_survey DATE NULL,
+    tanggal_pasang DATE NULL,
+    daya_listrik VARCHAR(20) NULL,
+    nomor_meter VARCHAR(50) NULL,
+    catatan TEXT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
+
 // --- DATABASE SETUP: Tabel status_listrik ---
 // Jalankan query ini sekali di database (sudah termasuk di create_schema.sql update)
 // CREATE TABLE IF NOT EXISTS data_status_listrik (
@@ -42,6 +60,19 @@ if (isset($_POST['simpan_status'])) {
     $nomor_meter = sdb_real_escape_string($koneksi, $_POST['nomor_meter'] ?? '');
     $catatan = sdb_real_escape_string($koneksi, $_POST['catatan'] ?? '');
 
+    // Ensure table exists
+    sdb_query($koneksi, "CREATE TABLE IF NOT EXISTS data_status_listrik (
+        id_status SERIAL PRIMARY KEY,
+        id_rumah INT NOT NULL,
+        status_listrik VARCHAR(30) DEFAULT 'Belum Terpasang',
+        tanggal_survey DATE NULL,
+        tanggal_pasang DATE NULL,
+        daya_listrik VARCHAR(20) NULL,
+        nomor_meter VARCHAR(50) NULL,
+        catatan TEXT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
     $cek = sdb_query($koneksi, "SELECT * FROM data_status_listrik WHERE id_rumah = '$id_rumah'");
     if (sdb_num_rows($cek) > 0) {
         $query = "UPDATE data_status_listrik SET 
@@ -56,7 +87,13 @@ if (isset($_POST['simpan_status'])) {
         $query = "INSERT INTO data_status_listrik (id_rumah, status_listrik, tanggal_survey, tanggal_pasang, daya_listrik, nomor_meter, catatan) 
                   VALUES ('$id_rumah', '$status', $tgl_survey, $tgl_pasang, '$daya', '$nomor_meter', '$catatan')";
     }
-    sdb_query($koneksi, $query);
+    $ok = sdb_query($koneksi, $query);
+    if (!$ok) {
+        $_SESSION['flash_error'] = 'Gagal menyimpan status listrik: ' . sdb_error($koneksi);
+    } else {
+        $_SESSION['flash_success'] = 'Status listrik berhasil disimpan!';
+    }
+    session_write_close();
     header("Location: status_listrik.php");
     exit();
 }
@@ -72,6 +109,18 @@ if (isset($_POST['simpan_massal'])) {
 
         foreach ($_POST['id_rumah_selected'] as $id_rumah_raw) {
             $id_rumah = intval($id_rumah_raw);
+            // Ensure table exists
+            sdb_query($koneksi, "CREATE TABLE IF NOT EXISTS data_status_listrik (
+                id_status SERIAL PRIMARY KEY,
+                id_rumah INT NOT NULL,
+                status_listrik VARCHAR(30) DEFAULT 'Belum Terpasang',
+                tanggal_survey DATE NULL,
+                tanggal_pasang DATE NULL,
+                daya_listrik VARCHAR(20) NULL,
+                nomor_meter VARCHAR(50) NULL,
+                catatan TEXT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )");
             $cek = sdb_query($koneksi, "SELECT * FROM data_status_listrik WHERE id_rumah = '$id_rumah'");
             if (sdb_num_rows($cek) > 0) {
                 $query = "UPDATE data_status_listrik SET 
@@ -87,7 +136,11 @@ if (isset($_POST['simpan_massal'])) {
             }
             sdb_query($koneksi, $query);
         }
+        $_SESSION['flash_success'] = 'Status listrik massal berhasil diupdate!';
+    } else {
+        $_SESSION['flash_error'] = 'Tidak ada unit yang dipilih!';
     }
+    session_write_close();
     header("Location: status_listrik.php");
     exit();
 }
@@ -274,19 +327,35 @@ function getStatusListrik($koneksi, $id_rumah) {
     <?php include "sidebar.php"; ?>
     <div class="main-content">
         <div class="container-xxl px-4 py-3">
-            <header class="topbar mb-4">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
-                    <div class="flex-shrink-1 min-width-0">
-                        <h1 class="h5 mb-1 fw-bold text-dark" style="max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Status Pemasangan Listrik</h1>
-                        <p class="text-muted small mb-0">Kelola status pemasangan listrik PLN per unit rumah</p>
-                    </div>
-                    <button class="btn btn-primary rounded-pill px-3 flex-shrink-0" data-bs-toggle="modal" data-bs-target="#modalBulkEdit" type="button">
-                        <i class="bi bi-lightning-charge me-1"></i> Edit Massal
-                    </button>
+        <header class="topbar mb-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="flex-shrink-1 min-width-0">
+                    <h1 class="h5 mb-1 fw-bold text-dark" style="max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Status Pemasangan Listrik</h1>
+                    <p class="text-muted small mb-0">Kelola status pemasangan listrik PLN per unit rumah</p>
                 </div>
-            </header>
+                <button class="btn btn-primary rounded-pill px-3 flex-shrink-0" data-bs-toggle="modal" data-bs-target="#modalBulkEdit" type="button">
+                    <i class="bi bi-lightning-charge me-1"></i> Edit Massal
+                </button>
+            </div>
+        </header>
 
-            <div class="content-card mb-4">
+        <!-- FLASH MESSAGES -->
+        <?php if (!empty($_SESSION['flash_success'])): ?>
+            <div class="alert alert-success alert-dismissible fade show rounded-4 mb-3" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i><?= $_SESSION['flash_success'] ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['flash_success']);
+        endif; ?>
+        <?php if (!empty($_SESSION['flash_error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show rounded-4 mb-3" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i><?= $_SESSION['flash_error'] ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['flash_error']);
+        endif; ?>
+
+        <div class="content-card mb-4">
                 <div class="card-body p-4">
                     <form method="GET" class="row g-3 align-items-end">
                         <div class="col-md-4">
@@ -588,10 +657,25 @@ function getStatusListrik($koneksi, $id_rumah) {
         const selectAll = document.getElementById('selectAllUnits');
         const checkboxes = document.querySelectorAll('.unit-checkbox');
         const bulkCount = document.getElementById('bulkCount');
+        const bulkForm = document.querySelector('#modalBulkEdit form');
 
         function updateBulkCount() {
             const checked = document.querySelectorAll('.unit-checkbox:checked').length;
             if (bulkCount) bulkCount.textContent = checked;
+        }
+
+        function syncBulkSelection() {
+            if (!bulkForm) return;
+            // Remove old injected hidden inputs
+            bulkForm.querySelectorAll('input[name="id_rumah_selected[]"].injected').forEach(el => el.remove());
+            document.querySelectorAll('.unit-checkbox:checked').forEach(cb => {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'id_rumah_selected[]';
+                inp.value = cb.value;
+                inp.className = 'injected';
+                bulkForm.appendChild(inp);
+            });
         }
 
         if (selectAll) {
@@ -601,6 +685,18 @@ function getStatusListrik($koneksi, $id_rumah) {
             });
         }
         checkboxes.forEach(cb => cb.addEventListener('change', updateBulkCount));
+
+        // Inject selected IDs before bulk submit
+        if (bulkForm) {
+            bulkForm.addEventListener('submit', function(e) {
+                syncBulkSelection();
+                const count = bulkForm.querySelectorAll('input[name="id_rumah_selected[]"].injected').length;
+                if (count === 0) {
+                    e.preventDefault();
+                    alert('Pilih minimal 1 unit (centang checkbox di tabel) sebelum edit massal.');
+                }
+            });
+        }
 
         // Initialize bulk count on load
         updateBulkCount();
@@ -614,11 +710,6 @@ function getStatusListrik($koneksi, $id_rumah) {
                 this.style.transform = '';
             });
         });
-
-        // Auto-submit form on filter change (optional, keep manual submit for now)
-        // document.querySelectorAll('select[name="cluster"], select[name="status"], select[name="tipe"]').forEach(el => {
-        //     el.addEventListener('change', function() { this.form.submit(); });
-        // });
     </script>
 </body>
 </html>

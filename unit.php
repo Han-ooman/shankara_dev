@@ -7,6 +7,7 @@ if (!isset($_SESSION['status_login']) || $_SESSION['status_login'] !== true) {
     header("Location: login.php");
     exit();
 }
+
 include "includes/cek_sesi.php";
 
 // Proteksi CSRF global untuk semua aksi POST
@@ -14,6 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
     http_response_code(403);
     die("Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.");
 }
+
+// Mencegah browser caching agar data selalu refresh dari server
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: Wed, 11 Jan 1984 05:00:00 GMT");
 
 // LOGIKA TAMBAH UNIT BARU
 if (isset($_POST['tambah_unit'])) {
@@ -34,6 +40,8 @@ if (isset($_POST['tambah_unit'])) {
         if (!empty($id_cluster)) {
             $redirect .= "?cluster=" . $id_cluster;
         }
+        $_SESSION['flash_success'] = "Unit baru berhasil ditambahkan!";
+        session_write_close();
         header("Location: $redirect");
         exit();
     } else {
@@ -69,6 +77,8 @@ if (isset($_POST['edit_unit'])) {
         if (!empty($id_cluster)) {
             $redirect .= "?cluster=" . $id_cluster;
         }
+        $_SESSION['flash_success'] = "Unit berhasil diupdate!";
+        session_write_close();
         header("Location: $redirect");
         exit();
     } else {
@@ -83,7 +93,14 @@ if (isset($_GET['hapus'])) {
         die("Token keamanan tidak valid.");
     }
     $id_hapus = sdb_real_escape_string($koneksi, $_GET['hapus']);
-    sdb_query($koneksi, "DELETE FROM rumah WHERE id_rumah = '$id_hapus'");
+    $query = "DELETE FROM rumah WHERE id_rumah = '$id_hapus'";
+    $ok = sdb_query($koneksi, $query);
+    if ($ok) {
+        $_SESSION['flash_success'] = "Unit berhasil dihapus!";
+    } else {
+        $_SESSION['flash_error'] = "Gagal menghapus unit: " . sdb_error($koneksi);
+    }
+    session_write_close();
     $redir_cluster = isset($_GET['cluster']) ? sdb_real_escape_string($koneksi, $_GET['cluster']) : '';
     header("Location: unit.php" . (!empty($redir_cluster) ? "?cluster=$redir_cluster" : ""));
     exit();
@@ -247,6 +264,22 @@ $filter_tipe    = isset($_GET['tipe']) ? sdb_real_escape_string($koneksi, $_GET[
                 + Tambah Unit
             </button>
         </div>
+
+        <!-- FLASH MESSAGES -->
+        <?php if (!empty($_SESSION['flash_success'])): ?>
+            <div class="alert alert-success alert-dismissible fade show rounded-4 mb-3" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i><?= $_SESSION['flash_success'] ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['flash_success']);
+        endif; ?>
+        <?php if (!empty($_SESSION['flash_error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show rounded-4 mb-3" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i><?= $_SESSION['flash_error'] ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            <?php unset($_SESSION['flash_error']);
+        endif; ?>
 
         <!-- BAR FILTER ROUNDED PILL (SAMA PERSIS DENGAN GAMBAR) -->
         <div class="filter-card shadow-sm mb-4">
