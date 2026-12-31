@@ -28,45 +28,47 @@ for ($y = intval($current_year) - 2; $y <= intval($current_year) + 2; $y++) {
 }
 rsort($years_list);
 
+// Rentang tanggal tahun terpilih (portable untuk MySQL & PostgreSQL)
+$start_date = $selected_year . '-01-01';
+$end_date   = ($selected_year + 1) . '-01-01';
+
 // Query Statistik Tahunan
 // 1. Total Unit Terjual pada tahun tersebut
-$q_terjual = sdb_query($koneksi, "SELECT COUNT(*) as jml FROM data_transaksi WHERE (YEAR(tgl_booking) = $selected_year OR EXTRACT(YEAR FROM tgl_booking) = $selected_year)");
-$tot_unit_terjual = $q_terjual ? intval(sdb_fetch_assoc($q_terjual)['jml']) : 0;
+$q_terjual = sdb_query($koneksi, "SELECT COUNT(*) as jml FROM data_transaksi WHERE tgl_booking >= '$start_date' AND tgl_booking < '$end_date'");
+$tot_unit_terjual = ($q_terjual && $r = sdb_fetch_assoc($q_terjual)) ? intval($r['jml'] ?? 0) : 0;
 
 // 2. Total Omset Pembayaran pada tahun tersebut
-$q_omset = sdb_query($koneksi, "SELECT SUM(jumlah_bayar) as total FROM data_pembayaran WHERE (YEAR(tgl_bayar) = $selected_year OR EXTRACT(YEAR FROM tgl_bayar) = $selected_year)");
-$tot_omset = $q_omset ? floatval(sdb_fetch_assoc($q_omset)['total'] ?? 0) : 0;
+$q_omset = sdb_query($koneksi, "SELECT SUM(jumlah_bayar) as total FROM data_pembayaran WHERE tgl_bayar >= '$start_date' AND tgl_bayar < '$end_date'");
+$tot_omset = ($q_omset && $r = sdb_fetch_assoc($q_omset)) ? floatval($r['total'] ?? 0) : 0;
 
 // 3. Konsumen Baru pada tahun tersebut
-$q_konsumen = sdb_query($koneksi, "SELECT COUNT(*) as jml FROM data_konsumen WHERE (YEAR(tgl_daftar) = $selected_year OR EXTRACT(YEAR FROM tgl_daftar) = $selected_year)");
-$tot_konsumen = $q_konsumen ? intval(sdb_fetch_assoc($q_konsumen)['jml']) : 0;
+$q_konsumen = sdb_query($koneksi, "SELECT COUNT(*) as jml FROM data_konsumen WHERE tgl_daftar >= '$start_date' AND tgl_daftar < '$end_date'");
+$tot_konsumen = ($q_konsumen && $r = sdb_fetch_assoc($q_konsumen)) ? intval($r['jml'] ?? 0) : 0;
 
 // 4. Data per Bulan (Jan - Des) untuk Chart & Tabel Bulanan
-$monthly_omset = array_fill(1, 12, 0);
+$monthly_omset = array_fill(1, 12, 0.0);
 $monthly_units = array_fill(1, 12, 0);
 
-$q_m_bayar = sdb_query($koneksi, "SELECT MONTH(tgl_bayar) as bln, EXTRACT(MONTH FROM tgl_bayar) as bln_pg, SUM(jumlah_bayar) as total 
-    FROM data_pembayaran 
-    WHERE (YEAR(tgl_bayar) = $selected_year OR EXTRACT(YEAR FROM tgl_bayar) = $selected_year)
-    GROUP BY MONTH(tgl_bayar), EXTRACT(MONTH FROM tgl_bayar)");
-if ($q_m_bayar) {
-    while ($row = sdb_fetch_assoc($q_m_bayar)) {
-        $m = intval($row['bln'] ?? $row['bln_pg'] ?? 0);
-        if ($m >= 1 && $m <= 12) {
-            $monthly_omset[$m] = floatval($row['total']);
+// Ambil pembayaran dan agregasi per bulan di PHP (portable)
+$q_bayar = sdb_query($koneksi, "SELECT tgl_bayar, jumlah_bayar FROM data_pembayaran WHERE tgl_bayar >= '$start_date' AND tgl_bayar < '$end_date'");
+if ($q_bayar) {
+    while ($row = sdb_fetch_assoc($q_bayar)) {
+        $tgl = $row['tgl_bayar'] ?? '';
+        if ($tgl) {
+            $m = (int)date('n', strtotime($tgl));
+            if ($m >= 1 && $m <= 12) $monthly_omset[$m] += floatval($row['jumlah_bayar'] ?? 0);
         }
     }
 }
 
-$q_m_trx = sdb_query($koneksi, "SELECT MONTH(tgl_booking) as bln, EXTRACT(MONTH FROM tgl_booking) as bln_pg, COUNT(*) as jml 
-    FROM data_transaksi 
-    WHERE (YEAR(tgl_booking) = $selected_year OR EXTRACT(YEAR FROM tgl_booking) = $selected_year)
-    GROUP BY MONTH(tgl_booking), EXTRACT(MONTH FROM tgl_booking)");
-if ($q_m_trx) {
-    while ($row = sdb_fetch_assoc($q_m_trx)) {
-        $m = intval($row['bln'] ?? $row['bln_pg'] ?? 0);
-        if ($m >= 1 && $m <= 12) {
-            $monthly_units[$m] = intval($row['jml']);
+// Ambil transaksi dan agregasi per bulan di PHP (portable)
+$q_trx = sdb_query($koneksi, "SELECT tgl_booking FROM data_transaksi WHERE tgl_booking >= '$start_date' AND tgl_booking < '$end_date'");
+if ($q_trx) {
+    while ($row = sdb_fetch_assoc($q_trx)) {
+        $tgl = $row['tgl_booking'] ?? '';
+        if ($tgl) {
+            $m = (int)date('n', strtotime($tgl));
+            if ($m >= 1 && $m <= 12) $monthly_units[$m] += 1;
         }
     }
 }
@@ -83,7 +85,7 @@ $q_cluster_rekap = sdb_query($koneksi, "SELECT c.cluster_name,
     SUM(t.harga_kesepakatan) as total_nilai 
     FROM data_cluster c 
     LEFT JOIN data_rumah r ON c.id_cluster = r.id_cluster 
-    LEFT JOIN data_transaksi t ON r.id_rumah = t.id_rumah AND (YEAR(t.tgl_booking) = $selected_year OR EXTRACT(YEAR FROM t.tgl_booking) = $selected_year)
+    LEFT JOIN data_transaksi t ON r.id_rumah = t.id_rumah AND t.tgl_booking >= '$start_date' AND t.tgl_booking < '$end_date'
     GROUP BY c.id_cluster, c.cluster_name");
 
 ?>
