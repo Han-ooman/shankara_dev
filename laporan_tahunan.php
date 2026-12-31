@@ -21,17 +21,14 @@ $current_year = (int)date('Y');
 $selected_year = isset($_GET['tahun']) ? intval($_GET['tahun']) : $current_year;
 if ($selected_year < 2020 || $selected_year > 2050) $selected_year = $current_year;
 
-// Daftar tahun yang tersedia untuk filter (dari data aktual + sekitar tahun berjalan)
-$years_set = [$current_year, $selected_year];
-for ($y = $current_year - 3; $y <= $current_year + 2; $y++) $years_set[] = $y;
+// Daftar tahun yang tersedia untuk filter (dari data aktual + tahun berjalan & tahun depan)
+$years_set = [$current_year, $current_year + 1, $selected_year];
 
-// Coba ambil tahun dari data transaksi/pembayaran agar pilihan relevan
-$tryYears = [];
-$qy1 = sdb_query($koneksi, "SELECT DISTINCT EXTRACT(YEAR FROM tgl_booking) as yr FROM data_transaksi WHERE tgl_booking IS NOT NULL");
-if ($qy1) { while ($r = sdb_fetch_assoc($qy1)) { $v = (int)($r['yr'] ?? 0); if ($v >= 2020) $tryYears[] = $v; } }
-$qy2 = sdb_query($koneksi, "SELECT DISTINCT EXTRACT(YEAR FROM tgl_bayar) as yr FROM data_pembayaran WHERE tgl_bayar IS NOT NULL");
-if ($qy2) { while ($r = sdb_fetch_assoc($qy2)) { $v = (int)($r['yr'] ?? 0); if ($v >= 2020) $tryYears[] = $v; } }
-foreach ($tryYears as $v) $years_set[] = $v;
+// Ambil tahun dari data aktual transaksi & pembayaran (portable: ekstrak di PHP)
+$qy1 = sdb_query($koneksi, "SELECT tgl_booking FROM data_transaksi WHERE tgl_booking IS NOT NULL");
+if ($qy1) { while ($r = sdb_fetch_assoc($qy1)) { $v = (int)date('Y', strtotime($r['tgl_booking'])); if ($v >= 2020) $years_set[] = $v; } }
+$qy2 = sdb_query($koneksi, "SELECT tgl_bayar FROM data_pembayaran WHERE tgl_bayar IS NOT NULL");
+if ($qy2) { while ($r = sdb_fetch_assoc($qy2)) { $v = (int)date('Y', strtotime($r['tgl_bayar'])); if ($v >= 2020) $years_set[] = $v; } }
 
 $years_list = array_values(array_unique(array_filter($years_set, function($v){ return $v >= 2020 && $v <= 2050; })));
 rsort($years_list);
@@ -50,8 +47,8 @@ $tot_unit_terjual = ($q_terjual && $r = sdb_fetch_assoc($q_terjual)) ? intval($r
 $q_omset = sdb_query($koneksi, "SELECT SUM(jumlah_bayar) as total FROM data_pembayaran WHERE tgl_bayar >= '$start_date' AND tgl_bayar < '$end_date'");
 $tot_omset = ($q_omset && $r = sdb_fetch_assoc($q_omset)) ? floatval($r['total'] ?? 0) : 0;
 
-// 3. Konsumen Baru pada tahun tersebut
-$q_konsumen = sdb_query($koneksi, "SELECT COUNT(*) as jml FROM data_konsumen WHERE tgl_daftar >= '$start_date' AND tgl_daftar < '$end_date'");
+// 3. Konsumen Bertransaksi pada tahun tersebut (unik per id_konsumen berdasarkan tgl_booking)
+$q_konsumen = sdb_query($koneksi, "SELECT COUNT(DISTINCT id_konsumen) as jml FROM data_transaksi WHERE tgl_booking >= '$start_date' AND tgl_booking < '$end_date' AND id_konsumen IS NOT NULL");
 $tot_konsumen = ($q_konsumen && $r = sdb_fetch_assoc($q_konsumen)) ? intval($r['jml'] ?? 0) : 0;
 
 // 4. Data per Bulan (Jan - Des) untuk Chart & Tabel Bulanan
@@ -91,11 +88,27 @@ $nama_bulan = [
 // 5. Rekap per Cluster pada Tahun Terpilih
 $q_cluster_rekap = sdb_query($koneksi, "SELECT c.cluster_name, 
     COUNT(t.id_transaksi) as jml_trx, 
-    SUM(t.harga_kesepakatan) as total_nilai 
+    SUM(COALESCE(t.harga_deal, r.harga_jual, 0)) as total_nilai 
     FROM data_cluster c 
     LEFT JOIN data_rumah r ON c.id_cluster = r.id_cluster 
     LEFT JOIN data_transaksi t ON r.id_rumah = t.id_rumah AND t.tgl_booking >= '$start_date' AND t.tgl_booking < '$end_date'
-    GROUP BY c.id_cluster, c.cluster_name");
+    GROUP BY c.id_cluster, c.cluster_name
+    ORDER BY c.cluster_name ASC");
+
+// Kumpulkan cluster yang punya transaksi di tahun terpilih (tahun kosong => tabel kosong)
+$cluster_rows = [];
+$cluster_query_ok = false;
+if ($q_cluster_rekap) {
+    $cluster_query_ok = true;
+    while ($cr = sdb_fetch_assoc($q_cluster_rekap)) {
+        if (intval($cr['jml_trx'] ?? 0) > 0) {
+            $cluster_rows[] = $cr;
+        }
+    }
+}
+
+// Apakah ada data sama sekali di tahun terpilih?
+$has_data = ($tot_omset > 0 || $tot_unit_terjual > 0 || $tot_konsumen > 0);
 
 ?>
 <!DOCTYPE html>
@@ -167,6 +180,14 @@ $q_cluster_rekap = sdb_query($koneksi, "SELECT c.cluster_name,
                 </div>
             </div>
 
+            <?php if (!$has_data): ?>
+            <div class="alert alert-info border-0 shadow-sm rounded-4 mb-4 no-print" role="alert">
+                <i class="bi bi-info-circle me-2"></i>
+                <strong>Belum ada data untuk tahun <?= $selected_year ?>.</strong>
+                Data tahun <?= $selected_year ?> masih kosong dan akan terisi otomatis dari transaksi/pembayaran bertanggal 1 Januari – 31 Desember <?= $selected_year ?>.
+            </div>
+            <?php endif; ?>
+
             <!-- STAT CARDS -->
             <div class="row g-3 mb-4">
                 <div class="col-md-4">
@@ -201,9 +222,9 @@ $q_cluster_rekap = sdb_query($koneksi, "SELECT c.cluster_name,
                     <div class="card stat-card shadow-sm p-4 bg-white border-start border-4 border-warning">
                         <div class="d-flex align-items-center justify-content-between">
                             <div>
-                                <span class="text-muted small fw-semibold text-uppercase">Konsumen Baru Terdaftar</span>
+                                <span class="text-muted small fw-semibold text-uppercase">Konsumen Bertransaksi</span>
                                 <h3 class="fw-bold mb-0 text-dark mt-1"><?= $tot_konsumen ?> <span class="fs-6 fw-normal text-muted">Orang</span></h3>
-                                <small class="text-muted"><i class="bi bi-people"></i> Database konsumen <?= $selected_year ?></small>
+                                <small class="text-muted"><i class="bi bi-people"></i> Konsumen unik tahun <?= $selected_year ?></small>
                             </div>
                             <div class="rounded-circle p-3 bg-warning bg-opacity-10 text-warning fs-4">
                                 <i class="bi bi-people-fill"></i>
@@ -285,14 +306,18 @@ $q_cluster_rekap = sdb_query($koneksi, "SELECT c.cluster_name,
                             </tr>
                         </thead>
                         <tbody>
-                            <?php if ($q_cluster_rekap && sdb_num_rows($q_cluster_rekap) > 0): ?>
-                                <?php while ($cr = sdb_fetch_assoc($q_cluster_rekap)): ?>
+                            <?php if (!empty($cluster_rows)): ?>
+                                <?php foreach ($cluster_rows as $cr): ?>
                                 <tr>
                                     <td class="fw-semibold text-dark"><?= htmlspecialchars($cr['cluster_name']) ?></td>
                                     <td class="text-center"><span class="badge bg-primary bg-opacity-10 text-primary px-3 py-1"><?= intval($cr['jml_trx']) ?> Unit</span></td>
-                                    <td class="text-end fw-semibold">Rp <?= number_format(floatval($cr['total_nilai']), 0, ',', '.') ?></td>
+                                    <td class="text-end fw-semibold">Rp <?= number_format(floatval($cr['total_nilai'] ?? 0), 0, ',', '.') ?></td>
                                 </tr>
-                                <?php endwhile; ?>
+                                <?php endforeach; ?>
+                            <?php elseif (!$cluster_query_ok): ?>
+                                <tr>
+                                    <td colspan="3" class="text-center py-4 text-danger">Gagal memuat data cluster: <?= htmlspecialchars(sdb_error($koneksi)) ?></td>
+                                </tr>
                             <?php else: ?>
                                 <tr>
                                     <td colspan="3" class="text-center py-4 text-muted">Belum ada data cluster untuk tahun <?= $selected_year ?>.</td>
