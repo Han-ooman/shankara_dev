@@ -38,6 +38,7 @@ if (!function_exists('role_peta_halaman')) {
             'marketing.php'          => ['Super Admin', 'Kasir Keuangan'],
             'pembatalan_unit.php'    => ['Super Admin', 'Kasir Keuangan'],
             'laporan.php'            => ['Super Admin', 'Kasir Keuangan', 'Direktur'],
+            'laporan_tahunan.php'    => ['Super Admin', 'Kasir Keuangan', 'Direktur'],
             'karyawan.php'           => ['Super Admin'],
             'gaji.php'               => ['Super Admin', 'Kasir Keuangan'],
             'pengaturan.php'         => ['Super Admin'],

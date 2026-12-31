@@ -152,6 +152,11 @@ role_guard();
             <i class="bi bi-bar-chart-line"></i> Laporan Penjualan
         </a>
         <?php endif; ?>
+        <?php if (role_menu_izin($__role, 'laporan_tahunan.php')): ?>
+        <a href="laporan_tahunan.php" class="nav-link-custom <?= $currentPage === 'laporan_tahunan.php' ? 'active' : '' ?>">
+            <i class="bi bi-calendar3-range"></i> Rekap Tahunan
+        </a>
+        <?php endif; ?>
 
         <!-- KELOMPOK 4: PENGATURAN -->
         <?php if (role_menu_izin($__role, 'karyawan.php') || role_menu_izin($__role, 'gaji.php') || role_menu_izin($__role, 'pengaturan.php') || role_menu_izin($__role, 'log_aktivitas.php') || role_menu_izin($__role, 'pengingat.php') || role_menu_izin($__role, 'sinkronisasi.php')): ?>
