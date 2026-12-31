@@ -16,17 +16,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
     die("Token keamanan tidak valid.");
 }
 
-// Ambil tahun terpilih (default tahun berjalan, mis. 2026)
-$current_year = date('Y');
-$selected_year = isset($_GET['tahun']) ? intval($_GET['tahun']) : intval($current_year);
-if ($selected_year < 2020 || $selected_year > 2050) $selected_year = intval($current_year);
+// Ambil tahun terpilih (default tahun berjalan)
+$current_year = (int)date('Y');
+$selected_year = isset($_GET['tahun']) ? intval($_GET['tahun']) : $current_year;
+if ($selected_year < 2020 || $selected_year > 2050) $selected_year = $current_year;
 
-// Daftar tahun yang tersedia untuk filter (dari transaksi / pembayaran / booking)
-$years_list = [$current_year];
-for ($y = intval($current_year) - 2; $y <= intval($current_year) + 2; $y++) {
-    if (!in_array($y, $years_list)) $years_list[] = $y;
-}
+// Daftar tahun yang tersedia untuk filter (dari data aktual + sekitar tahun berjalan)
+$years_set = [$current_year, $selected_year];
+for ($y = $current_year - 3; $y <= $current_year + 2; $y++) $years_set[] = $y;
+
+// Coba ambil tahun dari data transaksi/pembayaran agar pilihan relevan
+$tryYears = [];
+$qy1 = sdb_query($koneksi, "SELECT DISTINCT EXTRACT(YEAR FROM tgl_booking) as yr FROM data_transaksi WHERE tgl_booking IS NOT NULL");
+if ($qy1) { while ($r = sdb_fetch_assoc($qy1)) { $v = (int)($r['yr'] ?? 0); if ($v >= 2020) $tryYears[] = $v; } }
+$qy2 = sdb_query($koneksi, "SELECT DISTINCT EXTRACT(YEAR FROM tgl_bayar) as yr FROM data_pembayaran WHERE tgl_bayar IS NOT NULL");
+if ($qy2) { while ($r = sdb_fetch_assoc($qy2)) { $v = (int)($r['yr'] ?? 0); if ($v >= 2020) $tryYears[] = $v; } }
+foreach ($tryYears as $v) $years_set[] = $v;
+
+$years_list = array_values(array_unique(array_filter($years_set, function($v){ return $v >= 2020 && $v <= 2050; })));
 rsort($years_list);
+if (empty($years_list)) $years_list = [$current_year];
 
 // Rentang tanggal tahun terpilih (portable untuk MySQL & PostgreSQL)
 $start_date = $selected_year . '-01-01';
